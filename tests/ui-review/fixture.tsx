@@ -22,7 +22,7 @@ import { dateActions as nativeDateActions } from '../../src/ui/DatePickerModal';
 import { confirmDiscard as nativeConfirmDiscard } from '../../src/ui/confirmDiscard';
 import type { App, Editor, WorkspaceLeaf } from 'obsidian';
 import type { SelectionRequest } from '../../src/ui/SelectionPicker';
-import React, { useEffect, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TodoApp } from '../../src/ui/TodoApp';
 import type { NewTask, Snapshot, Task, TaskStore } from '../../src/domain/task';

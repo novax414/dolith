@@ -38,6 +38,7 @@ jobs:
       - name: Test and build
         run: |
           npm ci
+          npm audit --omit=dev --audit-level=high
           npm test
           npm run lint -- --max-warnings 0
           npm run build:release

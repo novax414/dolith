@@ -886,16 +886,6 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-view .todo-reschedule-actions > .todo-quiet-button { background:var(--background-secondary); color:var(--text-normal); }
 .is-mobile .todo-undo-toast[data-above-reschedule] { margin-block-end:60px; }
 
-.todo-reminder-when { display:flex; flex-wrap:wrap; gap:12px; }
-.todo-reminder-when label { display:grid; gap:4px; }
-.todo-reminder-when input { min-height:var(--input-height); }
-
-.todo-reminder-notice-title { font-weight:var(--font-semibold); overflow-wrap:anywhere; }
-.todo-reminder-notice-actions { display:flex; flex-wrap:wrap; gap:6px; margin-block-start:8px; }
-
-.todo-reminder-form > label { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block-end:12px; }
-.todo-reminder-when label[hidden] { display:none; }
-
 .todo-plugin-modal .todo-linked-task-form { gap:12px; }
 .todo-linked-task-name { display:grid; gap:6px; }
 .todo-linked-task-name input { width:100%; }

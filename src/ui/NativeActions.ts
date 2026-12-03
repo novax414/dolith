@@ -56,7 +56,8 @@ export class NativeActions {
   })));
   const target = event.target as Node | null;
   const doc = target?.ownerDocument;
-  const row = doc && target?.instanceOf(doc.defaultView!.Element)
+  const win = doc?.defaultView;
+  const row = win && target instanceof win.Element
    ? target.closest<HTMLElement>('.todo-navigation-list-row')
    : undefined;
   if (row) {
@@ -71,7 +72,7 @@ export class NativeActions {
  task(event: MouseEvent, task: Task, handlers: TaskActionHandlers): () => void {
   const target = event.target as Node | null;
   const win = target?.ownerDocument?.defaultView;
-  const anchor = win && target?.instanceOf(win.Element)
+  const anchor = win && target instanceof win.Element
    ? target.closest<HTMLElement>('.todo-detail-toolbar button, .todo-task, .todo-planner-task') ?? undefined
    : undefined;
   const doc = target?.ownerDocument;

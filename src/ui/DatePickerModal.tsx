@@ -8,7 +8,8 @@ import { DatePicker } from './DatePicker';
 import { showMenu } from './showMenu';
 export function dateActions(app: App, event: MouseEvent, value: string | undefined, change: (date: string) => void): void {
  const target = event.target as Node | null;
- const button = target?.ownerDocument && target.instanceOf(target.ownerDocument.defaultView!.Element)
+ const win = target?.ownerDocument?.defaultView;
+ const button = win && target instanceof win.Element
   ? target.closest<HTMLElement>('button')
   : undefined;
  const menu = new Menu(); if (!Platform.isMobile) menu.setUseNativeMenu(false);

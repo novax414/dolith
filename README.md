@@ -1,23 +1,44 @@
 # Dolith
 
-Capture tasks in Obsidian, organize them in lists, a board, or a calendar, and link them to the notes where you do your work. Each task is a Markdown note in your vault.
+<img src="assets/logo.svg" alt="" width="56">
+
+**Simple by design. Powerful when needed.**
+
+Dolith is a task manager for Obsidian. Capture a task in seconds, then plan the day or follow a project from its own note. Each task is a Markdown note, so the work you track lives alongside the rest of your vault.
 
 ![Dolith in Obsidian with its navigation sidebar, the Studio refresh list, and a task detail](assets/dolith-overview.png)
 
 ## Get started
 
-1. Open **Settings → Community plugins → Browse** in Obsidian. Search for **Dolith**, then install and enable it.
+1. Open **Settings → Community plugins → Browse**. Search for **Dolith**, then install and enable it.
 2. Select **Open Dolith** in the ribbon or run **Dolith: Open task manager** from the command palette.
-3. Press **+** and type `review the homepage tomorrow`. Accept the date suggestion and save. Open the task to add steps, a description, or a link to a note.
+3. Press **+** and type `review the homepage tomorrow`. Accept the date suggestion and save. Open the task when you want to add more detail.
 
-Dolith requires Obsidian 1.15.1 or later and works without other plugins.
+Dolith requires Obsidian **1.15.1 or later** and works on desktop and mobile. See [manual installation](docs/installation.md) for installing from a GitHub release.
+
+## From a quick task to a project plan
+
+- **Start with the Inbox or Today.** Capture first, organize later. Star important tasks, search across lists, or reschedule overdue work in one pass.
+- **Plan in a list, board, or calendar.** Switch layouts as the work changes. The calendar starts with a week, and compact layouts keep the task list in view on a phone.
+- **Give complex tasks more detail.** Add steps, a Markdown description, links to notes, or a repeat rule. A recurring task keeps its occurrence history in its original note.
+
+## Work from your notes
+
+Tasks and lists use Obsidian Properties and internal links. Open any task as Markdown, link it to several lists or project notes, and use the Graph View filters under Dolith's settings to explore those connections.
+
+Run **Dolith: Insert task list** in a project note to embed its linked tasks. In a Daily Note, choose **Scheduled for this date**. For example, this block in `2026-12-03.md` renders that day's interactive task list in Reading view:
+
+````markdown
+```todo-task-list
+day
+```
+````
+
+Dolith runs locally, with no account, telemetry, or network requests of its own. Your vault's sync service can carry saved notes between devices. See [data, privacy, and sync](docs/user-guide.md#settings-and-your-files).
 
 ## Learn more
 
-- [User guide](docs/user-guide.md) covers lists, repeats, planning views, and working with tasks from your notes.
-- [Manual installation and upgrades](docs/installation.md) covers GitHub releases and switching from a development build.
-- [Developer guide](docs/development.md) covers building and testing Dolith.
+- [User guide](docs/user-guide.md) · [Installation](docs/installation.md) · [Development](docs/development.md)
+- [Report an issue](https://github.com/novax414/dolith/issues) · [Report a security issue privately](SECURITY.md)
 
-Report bugs in **Issues** on GitHub. Include the Dolith version, Obsidian version, platform, and steps to reproduce.
-
-Dolith is developed by [novax414](https://github.com/novax414) under the [MIT License](LICENSE).
+Developed by [novax414](https://github.com/novax414) under the [MIT License](LICENSE).

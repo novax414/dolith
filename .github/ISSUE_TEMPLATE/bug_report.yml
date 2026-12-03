@@ -1,0 +1,23 @@
+name: Bug report
+description: Report a reproducible problem with Dolith.
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Dolith version, Obsidian version, and platform
+      placeholder: Dolith 1.0.0, Obsidian 1.15.1, Windows 11
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Use synthetic note names or screenshots with personal information removed.
+    validations:
+      required: true
+  - type: textarea
+    id: behavior
+    attributes:
+      label: Expected and actual behavior
+    validations:
+      required: true

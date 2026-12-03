@@ -22,6 +22,8 @@ The development builds run in a test vault named **ToDo Dev**. Copy `main.js`, `
 
 The release build includes the license and third-party notices. To test it in a different vault, follow the [manual installation steps](installation.md#install-from-a-github-release) using the files in `dist/release/`. Keep a single Dolith installation active per vault.
 
+To reproduce the release, check out its tag and use `npm ci` with the committed lockfile before building. The release workflow checks that the tag, manifest, and compatibility table agree and audits production dependencies. The npm overrides in `package.json` apply to the development lint toolchain. Remove them when the affected upstream ranges resolve to patched versions.
+
 ## Project credits
 
 Dolith started from the [Obsidian Sample Plugin](https://github.com/obsidianmd/obsidian-sample-plugin/tree/07ceb81d1fb3384af611ebf665a1ec42a7e5926d). See the [MIT License](../LICENSE) and [third-party notices](../THIRD_PARTY_NOTICES.md) for the template and bundled libraries.

@@ -10,5 +10,6 @@ void it('projects the header separator without trimming or losing any Markdown c
 
 void it('keeps Windows line endings when textarea edits return normalized LF', () => {
  assert.equal(editBodyText('\r\nBefore\r\nSecond', '\r\n', 'After\nSecond'), '\r\nAfter\r\nSecond');
+ assert.equal(editBodyText('\r\nFirst\nSecond', '\r\n', 'After\nSecond'), '\r\nAfter\nSecond');
  assert.equal(editBodyText('\nBefore\nSecond', '\n', 'After\nSecond'), '\nAfter\nSecond');
 });

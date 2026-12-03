@@ -72,6 +72,15 @@ Task details autosave. If an external edit interrupts a save, Dolith keeps the u
 
 ## Sync between devices
 
-With Obsidian Sync, connect your local vaults to the same remote vault and include all folders holding Dolith notes. If you use a custom **Data folder**, choose it on each device. Dolith preferences, unsaved drafts, and reminder history stay on the device. [Obsidian Sync settings](https://obsidian.md/help/sync/settings)
+With Obsidian Sync, connect your local vaults to the same remote vault and include all folders holding Dolith notes. If you use a custom **Data folder**, choose it on each device. Dolith preferences and unsaved drafts stay on the device. This includes manually arranged orders. [Obsidian Sync settings](https://obsidian.md/help/sync/settings)
 
 If you see **Sync conflicts** in Dolith, open the listed copy to compare it with the original note. For other overlapping edits, use Obsidian Sync’s version history to review earlier versions. [Version history](https://obsidian.md/help/sync/version-history)
+
+
+## Data format and privacy
+
+A task note uses the `todo-task` type and a stable ID. Its Properties hold the title, status, due date, importance, list membership, related notes, and repeat rule as applicable. A list note uses the `todo-list` type. The note body holds the Markdown description and a marked checklist for steps. Use **Open as Markdown** to inspect a note and keep its ID when editing Properties by hand.
+
+Dolith reads and writes notes inside the vault. It does not send data to a service, collect telemetry, or require an account. If you have enabled vault sync, saved Markdown notes in synced folders are handled by your sync service. List removal recovery copies are Markdown files in the vault too.
+
+Dolith manages tasks it owns. The checkbox conversion command handles individual plain unchecked checkboxes. Calendar view shows Dolith due dates and is not an external calendar integration. On mobile, use the due date control to reschedule a task from Calendar.

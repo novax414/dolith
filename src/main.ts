@@ -23,7 +23,7 @@ import { registerMobileFieldVisibility } from './ui/mobileFieldVisibility';
 export default class DolithPlugin extends Plugin {
 	private last = new Map<Window, WorkspaceLeaf>();
 	onload() {
-        if (Platform.isMobile) this.register(registerMobileFieldVisibility(document));
+        if (Platform.isMobile) this.register(registerMobileFieldVisibility(activeDocument));
         const canUseVault = allowsVault(this.app.vault.getName());
 		const store = new ObsidianTaskStore(this.app, canUseVault);
 		this.register(() => store.dispose());
