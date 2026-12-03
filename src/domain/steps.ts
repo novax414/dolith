@@ -11,8 +11,8 @@ export function stepsBlock(body: string): StepsBlock | undefined {
  const newline = body.includes('\r\n') ? '\r\n' : '\n';
  const starts = [...body.matchAll(/^<!-- obsidian-todo:steps -->\r?$/gm)];
  const ends = [...body.matchAll(/^<!-- \/obsidian-todo:steps -->\r?$/gm)];
- const end = ends.at(-1)?.index;
- const start = starts.at(-1)?.index;
+ const end = ends[ends.length - 1]?.index;
+ const start = starts[starts.length - 1]?.index;
  if (start === undefined && end === undefined) return hasOpenFence(body) ? undefined : { description: body, steps: [], block: '', newline };
  // A complete managed block must be the final region. Inline marker text is ordinary Markdown.
  if (start === undefined || end === undefined || end < start || body.slice(end + END.length).trim()) {

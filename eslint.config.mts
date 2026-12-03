@@ -21,7 +21,7 @@ export default defineConfig(
 			},
 			parserOptions: {
 				projectService: {
-					allowDefaultProject: ['eslint.config.mts', 'manifest.json', 'tests/fixtures/*.mjs'],
+					allowDefaultProject: ['eslint.config.mts', 'manifest.json', 'scripts/disable-react-dom-scripts.mjs', 'tests/fixtures/*.mjs'],
 				},
 				tsconfigRootDir: import.meta.dirname,
 				extraFileExtensions: ['.json'],
@@ -36,7 +36,7 @@ export default defineConfig(
     { files: ['src/ui/TodoSettings.ts'], rules: { 'obsidianmd/settings-tab/no-deprecated-display': 'off' } },
     // Headless host adapters implement Obsidian DOM extensions using the plain browser DOM.
     { files: ['tests/ui-review/**/*.tsx', 'tests/ui-review/obsidian-mock.ts'], rules: { 'obsidianmd/prefer-create-el': 'off' } },
-	{ files: ['tests/**/*.ts', 'tests/**/*.mjs'], languageOptions: { globals: globals.node }, rules: { 'obsidianmd/no-nodejs-modules': 'off' } },
+	{ files: ['scripts/disable-react-dom-scripts.mjs', 'tests/**/*.ts', 'tests/**/*.mjs'], languageOptions: { globals: globals.node }, rules: { 'obsidianmd/no-nodejs-modules': 'off' } },
 	{
 		rules: {
 			'obsidianmd/ui/sentence-case': ['warn', { brands: ['Obsidian To-Do', 'Markdown'] }],

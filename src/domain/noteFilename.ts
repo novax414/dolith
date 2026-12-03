@@ -15,7 +15,7 @@ export function noteIdentitySuffix(id?: string): string {
 }
 
 export function filenameMatchesTitle(path: string, title: string, id?: string): boolean {
- const filename = (path.split('/').at(-1) ?? '').normalize('NFC');
+ const filename = path.slice(path.lastIndexOf('/') + 1).normalize('NFC');
  const identity = noteIdentitySuffix(id);
  if (filename === noteFilename(title) || filename === noteFilename(title, 1, identity)) return true;
  const suffix = / \(([2-9]|[1-9]\d+)\)\.md$/.exec(filename);

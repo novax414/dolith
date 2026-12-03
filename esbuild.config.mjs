@@ -2,6 +2,7 @@ import esbuild from 'esbuild';
 import process from 'process';
 import { builtinModules } from 'node:module';
 import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
+import { disableReactDomScripts } from './scripts/disable-react-dom-scripts.mjs';
 
 const licenseFiles = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
 // Obsidian's catalog installs main.js without the standalone license files.
@@ -22,6 +23,7 @@ const context = await esbuild.context({
 	entryPoints: ['src/main.ts'],
 	define: { __TODO_PUBLIC_BUILD__: JSON.stringify(publicBuild) },
 	bundle: true,
+	plugins: prod ? [disableReactDomScripts] : [],
 	loader: { '.svg': 'dataurl' },
 	external: [
 		'obsidian',

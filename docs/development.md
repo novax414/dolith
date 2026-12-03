@@ -23,6 +23,8 @@ The development builds run in a test vault named **ToDo Dev**. Copy `dist/dev/ma
 
 The release build includes the license and third-party notices. To test it in a different vault, follow the [manual installation steps](installation.md#install-from-a-github-release) using the files in `dist/release/`. Keep a single Dolith installation active per vault.
 
+Production builds remove React DOM's unused script insertion support using a [build-time patch](../scripts/disable-react-dom-scripts.mjs). Both Dolith and the directory scanner build from this same patch and the committed lockfile. The patch checks the exact upstream renderer before applying. Review it and test the production UI when updating React DOM.
+
 To reproduce the release, check out its tag and use `npm ci` with the committed lockfile before building. The lockfile includes esbuild's platform binaries as optional dependencies. Installation scripts are disabled in `.npmrc`, so keep optional dependencies enabled. The release workflow checks that the tag, manifest, and compatibility table agree and audits production dependencies. The npm overrides in `package.json` apply to the development lint toolchain. Remove them when the affected upstream ranges resolve to patched versions.
 
 For simulated desktop and narrow layouts, see the [isolated UI test harness](../tests/ui-review/README.md).

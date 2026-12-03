@@ -18,7 +18,7 @@ export function registerRowReorder(root: HTMLElement, move: Move, taskPreview = 
   if (!taskPreview) {
    if (!(element instanceof win.Node) || !root.contains(element)) return undefined;
    const rows = Array.from(root.children).map(child => rowAt(child)).filter(row => row !== undefined);
-   return rows.find(row => y < row.getBoundingClientRect().bottom) ?? rows.at(-1);
+   return rows.find(row => y < row.getBoundingClientRect().bottom) ?? rows[rows.length - 1];
   }
   const bounds = root.getBoundingClientRect();
   const view = root.closest('.obsidian-todo-view');

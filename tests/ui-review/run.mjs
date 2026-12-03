@@ -15,6 +15,7 @@ import { readFile, writeFile, mkdtemp, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { disableReactDomScripts } from '../../scripts/disable-react-dom-scripts.mjs';
 
 const toolsPath=process.env.PLAYWRIGHT_TOOLS||process.argv[2];
 if(!toolsPath)throw Error('Pass isolated Playwright tools directory as first argument or PLAYWRIGHT_TOOLS.');
@@ -25,7 +26,8 @@ if(engine!=='chromium'&&engine!=='webkit')throw Error('UI_REVIEW_BROWSER must be
 const executablePath=process.env.PLAYWRIGHT_EXECUTABLE || undefined;
 const artifactDir=resolve(process.env.UI_REVIEW_OUTPUT || await mkdtemp(join(tmpdir(),'dolith-ui-review-')));
 await mkdir(artifactDir,{recursive:true});const temporary=await mkdtemp(join(tmpdir(),'todo-ui-fixture-'));
-await build({entryPoints:['tests/ui-review/fixture.tsx'],outfile:join(temporary,'fixture.js'),bundle:true,platform:'browser',format:'iife',alias:{obsidian:resolve('tests/ui-review/obsidian-mock.ts')},define:{'process.env.NODE_ENV':'"development"'},jsx:'automatic'});
+const production = process.env.UI_REVIEW_PRODUCTION === '1';
+await build({entryPoints:['tests/ui-review/fixture.tsx'],outfile:join(temporary,'fixture.js'),bundle:true,platform:'browser',format:'iife',alias:{obsidian:resolve('tests/ui-review/obsidian-mock.ts')},define:{'process.env.NODE_ENV':JSON.stringify(production ? 'production' : 'development')},plugins:production ? [disableReactDomScripts] : [],jsx:'automatic'});
 let hostCss='';
 const asarPath=process.env.OBSIDIAN_ASAR;
 if(!asarPath)throw Error('Set OBSIDIAN_ASAR to the installed Obsidian ASAR.');

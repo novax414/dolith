@@ -450,7 +450,8 @@ export class ObsidianTaskStore {
                 const data = noteProperties(source);
                 const task = readTask(file.path, data);
                 const history = data.todoOccurrences;
-                const last = task.occurrences?.at(-1);
+                const occurrences = task.occurrences;
+                const last = occurrences?.[occurrences.length - 1];
                 if (!task.repeatRule || !last || !Array.isArray(history) || task.status !== 'open' || task.due !== last.nextDue) {
                     throw new Error('There is no matching occurrence to undo.');
                 }
