@@ -215,7 +215,7 @@ export default class DolithPlugin extends Plugin {
 	}
 	private allowed(): boolean {
 		if (allowsVault(this.app.vault.getName())) return true;
-		new Notice('This prototype is available only in the designated test vault.'); return false;
+		new Notice('This development build is available only in the designated test vault.'); return false;
 	}
 	private target(win: Window): WorkspaceLeaf | undefined {
 		const leaves = this.app.workspace.getLeavesOfType(VIEW_TYPE).filter(leaf => leaf.view.containerEl.win === win);

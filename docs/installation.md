@@ -1,10 +1,10 @@
 # Manual installation and upgrades
 
-For a regular installation, search for **Dolith** in Obsidian's community plugin browser. Dolith requires Obsidian 1.15.1 or later. [Quick start](../README.md#get-started)
+Dolith requires Obsidian 1.15.1 or later. Use the manual steps below before community directory approval or to install a specific release. Once Dolith is listed, search for it in **Settings → Community plugins → Browse**.
 
 ## Install from a GitHub release
 
-1. Download `main.js`, `manifest.json`, and `styles.css` from the same Dolith release.
+1. Download `main.js`, `manifest.json`, and `styles.css` from the same [Dolith release](https://github.com/novax414/dolith/releases).
 2. Put the three files in `.obsidian/plugins/dolith/` inside your vault. Use your vault's custom configuration folder if you set one.
 3. Reload Obsidian, then enable **Dolith** in **Settings → Community plugins**.
 

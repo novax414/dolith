@@ -14,15 +14,18 @@ npm run lint -- --max-warnings 0
 
 | Command | Output | Use |
 | --- | --- | --- |
-| `npm run dev` | `main.js` in the repository root | Watch source changes while developing. |
-| `npm run build` | `main.js` in the repository root | Type-check and create a development build. |
-| `npm run build:release` | Plugin files in `dist/release/` | Type-check and create the release build. |
+| `npm run dev` | `dist/dev/main.js` | Watch source changes for ToDo Dev. |
+| `npm run build:dev` | `dist/dev/main.js` | Type-check and build for ToDo Dev. |
+| `npm run build` | `main.js` and `dist/release/` | Type-check and produce the same public build for the Obsidian scanner and releases. |
+| `npm run build:release` | Same as `npm run build` | Alias for the public build. |
 
-The development builds run in a test vault named **ToDo Dev**. Copy `main.js`, `manifest.json`, and `styles.css` into that vault's `.obsidian/plugins/dolith/` directory, reload Obsidian, and enable Dolith. Recopy `main.js` after a watch build and `styles.css` when styles change. Use test tasks when checking file changes.
+The development builds run in a test vault named **ToDo Dev**. Copy `dist/dev/main.js` and the root `manifest.json` and `styles.css` into that vault's `.obsidian/plugins/dolith/` directory, reload Obsidian, and enable Dolith. Recopy `main.js` after a watch build and `styles.css` when styles change. Use test tasks when checking file changes.
 
 The release build includes the license and third-party notices. To test it in a different vault, follow the [manual installation steps](installation.md#install-from-a-github-release) using the files in `dist/release/`. Keep a single Dolith installation active per vault.
 
-To reproduce the release, check out its tag and use `npm ci` with the committed lockfile before building. The release workflow checks that the tag, manifest, and compatibility table agree and audits production dependencies. The npm overrides in `package.json` apply to the development lint toolchain. Remove them when the affected upstream ranges resolve to patched versions.
+To reproduce the release, check out its tag and use `npm ci` with the committed lockfile before building. The lockfile includes esbuild's platform binaries as optional dependencies. Installation scripts are disabled in `.npmrc`, so keep optional dependencies enabled. The release workflow checks that the tag, manifest, and compatibility table agree and audits production dependencies. The npm overrides in `package.json` apply to the development lint toolchain. Remove them when the affected upstream ranges resolve to patched versions.
+
+For simulated desktop and narrow layouts, see the [isolated UI test harness](../tests/ui-review/README.md).
 
 ## Project credits
 

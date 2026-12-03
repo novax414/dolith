@@ -79,7 +79,24 @@ If you see **Sync conflicts** in Dolith, open the listed copy to compare it with
 
 ## Data format and privacy
 
-A task note uses the `todo-task` type and a stable ID. Its Properties hold the title, status, due date, importance, list membership, related notes, and repeat rule as applicable. A list note uses the `todo-list` type. The note body holds the Markdown description and a marked checklist for steps. Use **Open as Markdown** to inspect a note and keep its ID when editing Properties by hand.
+A task note uses the `todo-task` type and a stable ID. Its Properties hold the title, status, due date, importance, list membership, related notes, and repeat rule as applicable. For example:
+
+```yaml
+---
+type: todo-task
+id: 5ad46f52-c8f5-4ebe-8849-7b35db8d4320
+title: Review homepage
+status: in-progress
+due: 2026-12-03
+important: true
+lists:
+  - "[[ToDo/Lists/Studio refresh]]"
+related:
+  - "[[Projects/Studio brief]]"
+---
+```
+
+A list note uses the `todo-list` type. The note body holds the Markdown description and a marked checklist for steps. Use **Open as Markdown** to inspect a note and keep its ID when editing Properties by hand.
 
 Dolith reads and writes notes inside the vault. It does not send data to a service, collect telemetry, or require an account. If you have enabled vault sync, saved Markdown notes in synced folders are handled by your sync service. List removal recovery copies are Markdown files in the vault too.
 

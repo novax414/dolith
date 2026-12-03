@@ -41,22 +41,29 @@ jobs:
           npm audit --omit=dev --audit-level=high
           npm test
           npm run lint -- --max-warnings 0
-          npm run build:release
+          npm run build
 
       - name: Attest build provenance
+        if: ${{ !github.event.repository.private }}
         uses: actions/attest@v4
         with:
           subject-path: |
             dist/release/main.js
             dist/release/manifest.json
             dist/release/styles.css
+            dist/release/LICENSE
+            dist/release/THIRD_PARTY_NOTICES.md
 
-      - name: Create GitHub release draft
+      - name: Prepare GitHub release draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           tag="${GITHUB_REF#refs/tags/}"
-          gh release create "$tag" \
-            --verify-tag --draft --generate-notes --title "Dolith $tag" \
-            dist/release/main.js dist/release/manifest.json dist/release/styles.css \
-            dist/release/LICENSE dist/release/THIRD_PARTY_NOTICES.md
+          assets=(dist/release/{main.js,manifest.json,styles.css,LICENSE,THIRD_PARTY_NOTICES.md})
+          state=$(gh api --paginate "repos/$GITHUB_REPOSITORY/releases" \
+            --jq ".[] | select(.tag_name == \"$tag\") | .draft")
+          case "$state" in
+            true) gh release upload "$tag" --clobber "${assets[@]}" ;;
+            '') gh release create "$tag" --verify-tag --draft --generate-notes --title "Dolith $tag" "${assets[@]}" ;;
+            *) echo "Refusing to modify a published release for $tag." >&2; exit 1 ;;
+          esac

@@ -1,1 +1,5 @@
+/LICENSE text eol=lf
+/THIRD_PARTY_NOTICES.md text eol=lf
+/manifest.json text eol=lf
+/styles.css text eol=lf
 assets/logo.svg -text

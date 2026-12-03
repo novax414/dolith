@@ -90,7 +90,7 @@ export function applyTaskStatus(data: Record<string, unknown>, id: string, statu
 	if (data.type !== 'todo-task' || data.id !== id || !isTaskStatus(data.status) || !isTaskStatus(status)) {
 		throw new Error('The task changed. Refresh before trying again.');
 	}
-	if (data.recurrence || data.repeat) throw new Error('Recurring tasks are not supported by this prototype.');
+	if (data.recurrence || data.repeat) throw new Error('This task uses a legacy repeat format. Open it as Markdown to review its repeat properties.');
 	if (data.status === status) return;
 	data.status = status;
 	if (status === 'done') data.completedAt = now;

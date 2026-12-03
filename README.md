@@ -4,17 +4,17 @@
 
 **Simple by design. Powerful when needed.**
 
-Dolith is a task manager for Obsidian. Capture a task in seconds, then plan the day or follow a project from its own note. Each task is a Markdown note, so the work you track lives alongside the rest of your vault.
+Dolith is a task manager for Obsidian on desktop and mobile. Capture a task in seconds, then plan your day or manage a project from its own note. Tasks and lists are ordinary Markdown notes in your vault. You can read and edit them even with Dolith disabled.
 
 ![Dolith in Obsidian with its navigation sidebar, the Studio refresh list, and a task detail](assets/dolith-overview.png)
 
 ## Get started
 
-1. Open **Settings → Community plugins → Browse**. Search for **Dolith**, then install and enable it.
+1. Install from [GitHub Releases](https://github.com/novax414/dolith/releases) using the [manual installation steps](docs/installation.md). Once Dolith is approved for the community directory, you can install it from **Settings → Community plugins → Browse**.
 2. Select **Open Dolith** in the ribbon or run **Dolith: Open task manager** from the command palette.
-3. Press **+** and type `review the homepage tomorrow`. Accept the date suggestion and save. Open the task when you want to add more detail.
+3. Press **+** and type `review the homepage tomorrow`. Accept the date suggestion and save. Natural-language date suggestions work in English and Czech, including `zítra` or `zitra`.
 
-Dolith requires Obsidian **1.15.1 or later** and works on desktop and mobile. See [manual installation](docs/installation.md) for installing from a GitHub release.
+Dolith requires Obsidian **1.15.1 or later**.
 
 ## From a quick task to a project plan
 
@@ -34,7 +34,7 @@ day
 ```
 ````
 
-Dolith runs locally, with no account, telemetry, or network requests of its own. Your vault's sync service can carry saved notes between devices. See [data, privacy, and sync](docs/user-guide.md#settings-and-your-files).
+Dolith runs locally, with no account, telemetry, or network requests of its own. Your vault's sync service can carry saved notes between devices. See [data, privacy, and sync](docs/user-guide.md#data-format-and-privacy).
 
 ## Learn more
 

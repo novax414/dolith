@@ -19,7 +19,7 @@ export function noteProperties(text: string): Record<string, unknown> {
 	return value as Record<string, unknown>;
 }
 export function wikiLink(path: string): string {
-	if (/[[\]#|\r\n]/.test(path)) throw new Error('This note path cannot be linked by the prototype.');
+	if (/[[\]#|\r\n]/.test(path)) throw new Error('This note path contains characters that cannot be used in a link.');
 	return `[[${path.replace(/\.md$/, '')}]]`;
 }
 

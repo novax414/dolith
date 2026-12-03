@@ -1,7 +1,7 @@
 import esbuild from 'esbuild';
 import process from 'process';
 import { builtinModules } from 'node:module';
-import { copyFile, mkdir, readFile } from 'node:fs/promises';
+import { copyFile, mkdir, readFile, writeFile } from 'node:fs/promises';
 
 const licenseFiles = ['LICENSE', 'THIRD_PARTY_NOTICES.md'];
 // Obsidian's catalog installs main.js without the standalone license files.
@@ -44,7 +44,7 @@ const context = await esbuild.context({
 	logLevel: 'info',
 	sourcemap: prod ? false : 'inline',
 	treeShaking: true,
-	outfile: publicBuild ? releaseDir + '/main.js' : 'main.js',
+	outfile: publicBuild ? releaseDir + '/main.js' : 'dist/dev/main.js',
 	minify: prod,
 });
 
@@ -53,8 +53,13 @@ if (prod) {
 		await context.rebuild();
 		if (publicBuild) {
 			await mkdir(releaseDir, { recursive: true });
-			await Promise.all(['manifest.json', 'styles.css', ...licenseFiles].map(file =>
-				copyFile(file, releaseDir + '/' + file)));
+			const releaseText = ['manifest.json', 'styles.css', ...licenseFiles];
+			await Promise.all(releaseText.map(async file => {
+				const source = await readFile(file, 'utf8');
+				await writeFile(releaseDir + '/' + file, source.replace(/\r\n?/g, '\n'), 'utf8');
+			}));
+			// The directory scanner expects the production entry point at the repository root.
+			await copyFile(releaseDir + '/main.js', 'main.js');
 		}
 	} finally {
 		await context.dispose();

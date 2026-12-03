@@ -145,7 +145,7 @@ export class ObsidianTaskStore {
 		return () => this.app.vault.offref(ref);
 	}
 	private assertAvailable(): void {
-		if (!allowsVault(this.app.vault.getName())) throw new Error('This prototype writes only in ToDo Dev.');
+		if (!allowsVault(this.app.vault.getName())) throw new Error('This development build writes only in ToDo Dev.');
 	}
  /** One active projection per vault revision. Per-file metadata is retained across refreshes. */
  async snapshot(): Promise<Snapshot> {
