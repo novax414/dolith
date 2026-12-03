@@ -1,0 +1,154 @@
+<?xml version='1.0' encoding='utf-8'?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="1254" height="1254" viewBox="0 0 1254 1254" fill="none">
+  <title>Purple folded ribbon logo</title>
+  <desc>Transparent vector reconstruction. Seven Bézier faces share identical boundary curves; editable SVG gradients provide shading. No embedded bitmap, strokes, or background.</desc>
+  <defs>
+    <linearGradient id="backLeft" gradientUnits="userSpaceOnUse" x1="315" y1="345" x2="630" y2="556">
+      <stop offset="0" stop-color="#b47af1" />
+      <stop offset=".26" stop-color="#9a5ee2" />
+      <stop offset=".57" stop-color="#7b3fc2" />
+      <stop offset="1" stop-color="#512393" />
+    </linearGradient>
+    <radialGradient id="backLeftLight" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(561 226) rotate(34) scale(109 572)">
+      <stop offset="0" stop-color="#d39aff" stop-opacity=".50" />
+      <stop offset=".63" stop-color="#b77aee" stop-opacity=".17" />
+      <stop offset="1" stop-color="#b77aee" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="backLeftShade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(438 539) rotate(-45) scale(158 110)">
+      <stop offset="0" stop-color="#35117a" stop-opacity=".32" />
+      <stop offset="1" stop-color="#35117a" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="backTop" gradientUnits="userSpaceOnUse" x1="654" y1="160" x2="845" y2="368">
+      <stop offset="0" stop-color="#512590" />
+      <stop offset=".50" stop-color="#462084" />
+      <stop offset="1" stop-color="#5925a0" />
+    </linearGradient>
+    <radialGradient id="backTopGlow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(802 351) rotate(-18) scale(181 85)">
+      <stop offset="0" stop-color="#7b34d1" stop-opacity=".75" />
+      <stop offset="1" stop-color="#7b34d1" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="inner" gradientUnits="userSpaceOnUse" x1="614" y1="349" x2="780" y2="566">
+      <stop offset="0" stop-color="#1a083c" />
+      <stop offset=".26" stop-color="#210a4b" />
+      <stop offset=".65" stop-color="#2e0e65" />
+      <stop offset="1" stop-color="#210b49" />
+    </linearGradient>
+    <radialGradient id="innerGlow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(723 486) rotate(-38) scale(219 106)">
+      <stop offset="0" stop-color="#5820aa" stop-opacity=".44" />
+      <stop offset=".55" stop-color="#48168e" stop-opacity=".25" />
+      <stop offset="1" stop-color="#381273" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="innerDark" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(497 593) rotate(-43) scale(159 77)">
+      <stop offset="0" stop-color="#0d0325" stop-opacity=".95" />
+      <stop offset="1" stop-color="#12052e" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="ribbon" gradientUnits="userSpaceOnUse" x1="400" y1="800" x2="900" y2="400">
+      <stop offset="0" stop-color="#ae77e6" />
+      <stop offset=".25" stop-color="#b47ded" />
+      <stop offset=".50" stop-color="#c590f4" />
+      <stop offset=".78" stop-color="#b17aeb" />
+      <stop offset="1" stop-color="#9c5cdd" />
+    </linearGradient>
+    <radialGradient id="ribbonGlow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(657 626) rotate(42) scale(126 321)">
+      <stop offset="0" stop-color="#e4baff" stop-opacity=".25" />
+      <stop offset="1" stop-color="#dfb3ff" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="ribbonUpperLight" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(811 470) rotate(-40) scale(260 70)">
+      <stop offset="0" stop-color="#deb0ff" stop-opacity=".30" />
+      <stop offset="1" stop-color="#deb0ff" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="ribbonLeftShade" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(447 575) rotate(0) scale(133 124)">
+      <stop offset="0" stop-color="#7740cf" stop-opacity=".5" />
+      <stop offset="1" stop-color="#7740cf" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="leftBottom" gradientUnits="userSpaceOnUse" x1="296" y1="737" x2="566" y2="1005">
+      <stop offset="0" stop-color="#63339f" />
+      <stop offset=".46" stop-color="#7440b4" />
+      <stop offset="1" stop-color="#52268d" />
+    </linearGradient>
+    <radialGradient id="leftBottomDark" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(445 727) rotate(37) scale(179 94)">
+      <stop offset="0" stop-color="#3b167a" stop-opacity=".66" />
+      <stop offset="1" stop-color="#3b167a" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="leftBottomLight" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(394 923) rotate(-19) scale(131 261)">
+      <stop offset="0" stop-color="#9e5ae0" stop-opacity=".38" />
+      <stop offset="1" stop-color="#9e5ae0" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="rightBottom" gradientUnits="userSpaceOnUse" x1="583" y1="762" x2="865" y2="1028">
+      <stop offset="0" stop-color="#32106c" />
+      <stop offset=".5" stop-color="#260958" />
+      <stop offset="1" stop-color="#2c0961" />
+    </linearGradient>
+    <radialGradient id="rightBottomGlow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(633 789) rotate(36) scale(165 321)">
+      <stop offset="0" stop-color="#6424b0" stop-opacity=".35" />
+      <stop offset="1" stop-color="#5a18a2" stop-opacity="0" />
+    </radialGradient>
+    <radialGradient id="rightBottomEdge" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(797 996) rotate(38) scale(83 270)">
+      <stop offset="0" stop-color="#4e0c9b" stop-opacity=".47" />
+      <stop offset="1" stop-color="#4e0c9b" stop-opacity="0" />
+    </radialGradient>
+    <linearGradient id="side" gradientUnits="userSpaceOnUse" x1="1012" y1="334" x2="886" y2="704">
+      <stop offset="0" stop-color="#6b36ae" />
+      <stop offset=".40" stop-color="#482082" />
+      <stop offset="1" stop-color="#35116d" />
+    </linearGradient>
+    <radialGradient id="sideGlow" gradientUnits="userSpaceOnUse" cx="0" cy="0" r="1" gradientTransform="translate(978 409) rotate(22) scale(91 219)">
+      <stop offset="0" stop-color="#6d32b3" stop-opacity=".22" />
+      <stop offset="1" stop-color="#6d32b3" stop-opacity="0" />
+    </radialGradient>
+    <path id="back-left" d="M 698,125         C 670,110 626,147 583,191         C 526,249 485,315 436,369         C 401,411 371,433 338,466         C 288,515 260,569 241,632         C 235,650 230,666 237,679         C 304,628 391,566 444,567         C 493,505 556,445 602,396         C 628,346 650,248 676,165         C 683,140 685,128 698,125         Z" />
+    <path id="back-top" d="M 698,125         C 725,143 772,199 818,242         C 864,280 916,305 951,337         C 902,266 751,329 602,396         C 628,346 650,248 676,165         C 683,140 685,128 698,125         Z" />
+    <path id="inner-shadow" d="M 444,567         C 493,505 556,445 602,396         C 751,329 902,266 951,337         C 833,411 716,522 610,648         C 590,673 570,667 548,648         C 514,617 475,578 444,567         Z" />
+    <path id="front-ribbon" d="M 444,567         C 475,578 514,617 548,648         C 570,667 590,673 610,648         C 716,522 833,411 951,337         C 996,309 1043,282 1036,298         C 989,373 930,467 863,550         C 748,639 663,729 582,827         C 564,837 539,800 491,754         C 412,682 331,662 237,679         C 304,628 391,566 444,567         Z" />
+    <path id="lower-left" d="M 237,679         C 283,743 331,848 362,931         C 376,975 413,1014 456,1069         C 489,1108 504,1134 523,1130         C 479,1018 524,918 582,827         C 564,837 539,800 491,754         C 412,682 331,662 237,679         Z" />
+    <path id="lower-right" d="M 523,1130         C 479,1018 524,918 582,827         C 663,729 748,639 863,550         C 876,611 910,688 924,741         C 926,763 919,773 901,800         C 884,827 850,877 825,914         C 811,937 806,951 786,967         C 706,1017 540,1133 523,1130         Z" />
+    <path id="right-edge" d="M 1036,298         C 989,373 930,467 863,550         C 876,611 910,688 924,741         C 936,594 1008,396 1036,298         Z" />
+    <clipPath id="silhouette" clipPathUnits="userSpaceOnUse">
+      <path d="M 698,125         C 670,110 626,147 583,191         C 526,249 485,315 436,369         C 401,411 371,433 338,466         C 288,515 260,569 241,632         C 235,650 230,666 237,679         C 283,743 331,848 362,931         C 376,975 413,1014 456,1069         C 489,1108 504,1134 523,1130         C 540,1133 706,1017 786,967         C 806,951 811,937 825,914         C 850,877 884,827 901,800         C 919,773 926,763 924,741         C 936,594 1008,396 1036,298         C 1043,282 996,309 951,337         C 916,305 864,280 818,242         C 772,199 725,143 698,125         Z" />
+    </clipPath>
+    <!-- Restore opaque coverage at shared antialiased edges, then clip the exterior once. -->
+    <filter id="join-coverage" filterUnits="userSpaceOnUse" x="230" y="120" width="815" height="1018" color-interpolation-filters="sRGB">
+      <feComponentTransfer>
+        <feFuncA type="linear" slope="0" intercept="1" />
+      </feComponentTransfer>
+    </filter>
+  </defs>
+  <g clip-path="url(#silhouette)">
+    <g filter="url(#join-coverage)">
+      <g id="surface-back-left">
+        <use xlink:href="#back-left" fill="url(#backLeft)" />
+        <use xlink:href="#back-left" fill="url(#backLeftLight)" />
+        <use xlink:href="#back-left" fill="url(#backLeftShade)" />
+      </g>
+      <g id="surface-back-top">
+        <use xlink:href="#back-top" fill="url(#backTop)" />
+        <use xlink:href="#back-top" fill="url(#backTopGlow)" />
+      </g>
+      <g id="surface-inner-shadow">
+        <use xlink:href="#inner-shadow" fill="url(#inner)" />
+        <use xlink:href="#inner-shadow" fill="url(#innerGlow)" />
+        <use xlink:href="#inner-shadow" fill="url(#innerDark)" />
+      </g>
+      <g id="surface-front-ribbon">
+        <use xlink:href="#front-ribbon" fill="url(#ribbon)" />
+        <use xlink:href="#front-ribbon" fill="url(#ribbonGlow)" />
+        <use xlink:href="#front-ribbon" fill="url(#ribbonUpperLight)" />
+        <use xlink:href="#front-ribbon" fill="url(#ribbonLeftShade)" />
+      </g>
+      <g id="surface-lower-left">
+        <use xlink:href="#lower-left" fill="url(#leftBottom)" />
+        <use xlink:href="#lower-left" fill="url(#leftBottomDark)" />
+        <use xlink:href="#lower-left" fill="url(#leftBottomLight)" />
+      </g>
+      <g id="surface-lower-right">
+        <use xlink:href="#lower-right" fill="url(#rightBottom)" />
+        <use xlink:href="#lower-right" fill="url(#rightBottomGlow)" />
+        <use xlink:href="#lower-right" fill="url(#rightBottomEdge)" />
+      </g>
+      <g id="surface-right-edge">
+        <use xlink:href="#right-edge" fill="url(#side)" />
+        <use xlink:href="#right-edge" fill="url(#sideGlow)" />
+      </g>
+    </g>
+  </g>
+</svg>

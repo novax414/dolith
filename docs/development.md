@@ -1,0 +1,27 @@
+# Develop Dolith
+
+[Back to Dolith](../README.md)
+
+Use Node.js 24 and run these commands from the repository root.
+
+```sh
+npm ci
+npm test
+npm run lint -- --max-warnings 0
+```
+
+## Builds
+
+| Command | Output | Use |
+| --- | --- | --- |
+| `npm run dev` | `main.js` in the repository root | Watch source changes while developing. |
+| `npm run build` | `main.js` in the repository root | Type-check and create a development build. |
+| `npm run build:release` | Plugin files in `dist/release/` | Type-check and create the release build. |
+
+The development builds run in a test vault named **ToDo Dev**. Copy `main.js`, `manifest.json`, and `styles.css` into that vault's `.obsidian/plugins/dolith/` directory, reload Obsidian, and enable Dolith. Recopy `main.js` after a watch build and `styles.css` when styles change. Use test tasks when checking file changes.
+
+The release build includes the license and third-party notices. To test it in a different vault, follow the [manual installation steps](installation.md#install-from-a-github-release) using the files in `dist/release/`. Keep a single Dolith installation active per vault.
+
+## Project credits
+
+Dolith started from the [Obsidian Sample Plugin](https://github.com/obsidianmd/obsidian-sample-plugin/tree/07ceb81d1fb3384af611ebf665a1ec42a7e5926d). See the [MIT License](../LICENSE) and [third-party notices](../THIRD_PARTY_NOTICES.md) for the template and bundled libraries.
