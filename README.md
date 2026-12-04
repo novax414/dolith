@@ -8,7 +8,7 @@ Dolith is a Markdown-native task manager for Obsidian, designed for desktop and 
 
 ## Get started
 
-1. Install from [GitHub Releases](https://github.com/novax414/dolith/releases) using the [manual installation steps](docs/installation.md). Once Dolith is approved for the community directory, you can install it from **Settings → Community plugins → Browse**.
+1. In Obsidian, go to **Settings → Community plugins → Browse**, search for **Dolith**, then select **Install** and **Enable**. You can also open the [Dolith community listing](https://community.obsidian.md/plugins/dolith) or [install manually from GitHub Releases](docs/installation.md#install-from-a-github-release).
 2. Select **Open Dolith** in the ribbon or run **Dolith: Open task manager** from the command palette.
 3. Press **+** and type `review the homepage tomorrow`. Accept the date suggestion and save. Natural-language date suggestions work in English and Czech, including `zítra` or `zitra`.
 
