@@ -485,7 +485,9 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
          ...(down ? [{ title: 'Move down', icon: 'arrow-down', action: () => reposition(down, true) }] : []),
         ] });
     };
-    return <div ref={root} className="todo-shell" data-density={density} data-layout={wide ? 'wide' : 'compact'} data-detail-open={!!detail}>
+    const showEmptyList = loaded && !missingList && !editing && !groups.some(group => group.tasks.length);
+    const emptySearch = searching && layout === 'list' && !rescheduling && showEmptyList;
+    return <div ref={root} className="todo-shell" data-density={density} data-layout={wide ? 'wide' : 'compact'} data-detail-open={!!detail} data-empty-search={emptySearch || undefined}>
         {loadError && <div className="todo-error" role="alert">{loadError}</div>}
         {error && <div className="todo-error" role="alert">{error}</div>}
         {!!snapshot.recoveries?.length && <div className="todo-error" role="alert">A List operation is in progress or needs recovery. Original notes are preserved in the recovery copies. Compare them before retrying.{snapshot.recoveries.map(note => <button type="button" className="todo-quiet-button todo-recovery-link" key={note.path} onClick={() => openNote(note.path)}>Open recovery copy: {note.path}</button>)}</div>}
@@ -563,7 +565,7 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
                  disabled={saving} reschedule={moveCalendarTask} actions={taskMenu} />}
                 {layout === 'list' && !rescheduling && <div className={searching ? "todo-task-list todo-search-results" : "todo-task-list"} aria-labelledby={headingId}>
 
-                    {loaded && !missingList && !groups.some(group => group.tasks.length) && !editing && <div className="todo-empty"><span>{searching ? ((query.trim() || searchStatus !== 'any') ? 'No matching tasks' : 'Search task names, lists and descriptions') : scope === 'done' ? 'Nothing completed yet' : scope === 'today' ? 'Nothing planned for today' : scope === 'upcoming' ? 'Nothing planned after today' : scope === 'important' ? 'No important tasks' : scope === 'inbox' ? 'Inbox is clear' : 'No tasks yet'}</span></div>}
+                    {showEmptyList && <div className="todo-empty"><span>{searching ? ((query.trim() || searchStatus !== 'any') ? 'No matching tasks' : 'Search task names, lists and descriptions') : scope === 'done' ? 'Nothing completed yet' : scope === 'today' ? 'Nothing planned for today' : scope === 'upcoming' ? 'Nothing planned after today' : scope === 'important' ? 'No important tasks' : scope === 'inbox' ? 'Inbox is clear' : 'No tasks yet'}</span></div>}
                     {paged && renderTaskPages(true)}
                     {displayedGroups.map(group => <section className="todo-task-group" key={group.key} aria-labelledby={group.key === 'tasks' ? undefined : headingId + '-' + group.key}>
                         {group.key !== 'tasks' && <header className="todo-group-heading"><h2 id={headingId + '-' + group.key}><span className="todo-group-label">{group.date ? groupDate.format(new Date(group.date + 'T12:00:00')) : group.key}</span><span className="todo-muted">{group.count}</span></h2>

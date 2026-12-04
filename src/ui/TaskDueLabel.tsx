@@ -10,7 +10,7 @@ export function TaskDueLabel({ day, today, completed = false }: { day: string; t
  const relative = day === today ? 'Today' : day === nextDate(today) ? 'Tomorrow' : undefined;
  const date = relative ?? (day.slice(0, 4) === today.slice(0, 4) ? shortDate : shortDateWithYear)
   .format(new Date(day + 'T12:00:00'));
- return <span className={day === today || !completed ? 'todo-date-' + state : undefined}>
+ return <span className={'todo-task-due' + (day === today || !completed ? ' todo-date-' + state : '')}>
   <Icon name="calendar" size={13}/>
   <span>{!completed && state === 'overdue' ? 'Overdue · ' : ''}{date}</span>
  </span>;

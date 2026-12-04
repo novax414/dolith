@@ -64,7 +64,7 @@ export function SelectableTaskRow({ checked, disabled, change, ...properties }: 
  const label = useId();
  const metadataId = useId();
  const metadata = renderTaskMetadata(properties, metadataId);
- return <label className="todo-task todo-reschedule-row" data-selected={checked}>
+ return <label className="todo-task todo-reschedule-row" data-selected={checked} data-disabled={disabled || undefined}>
   <span className="todo-reschedule-check">
    <input type="checkbox" checked={checked} aria-labelledby={label} aria-describedby={metadata ? metadataId : undefined}
     disabled={disabled} onChange={event => change(event.currentTarget.checked)} />

@@ -36,8 +36,9 @@ export function liftDragPreview(source: HTMLElement, start: DragPoint) {
  const list = source.classList.contains('todo-navigation-list-row');
  const item = source.querySelector<HTMLElement>('.todo-task') ?? source;
  const bounds = item.getBoundingClientRect();
- const layer = doc.createElement('div');
- layer.className = list ? 'todo-native-navigation todo-list-drag-preview' : 'obsidian-todo-view obsidian-todo-ui todo-task-drag-preview';
+ const layer = doc.createDocumentFragment().createDiv(
+  list ? 'todo-native-navigation todo-list-drag-preview' : 'obsidian-todo-view obsidian-todo-ui todo-task-drag-preview',
+ );
  layer.inert = true;
  layer.setAttribute('aria-hidden', 'true');
  const clone = item.cloneNode(true) as HTMLElement;
@@ -45,19 +46,15 @@ export function liftDragPreview(source: HTMLElement, start: DragPoint) {
  for (const attr of ['id', 'data-task-id', 'data-task-path', 'draggable']) clone.removeAttribute(attr);
  clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
  if (list) {
-  const nav = doc.createElement('nav');
-  nav.className = 'todo-navigation';
+  const nav = layer.createEl('nav', { cls: 'todo-navigation' });
   nav.append(clone);
-  layer.append(nav);
  } else {
   // Recreate the ancestors that give cards their spacing, typography, and density.
-  const context = doc.createElement('div');
-  context.className = 'todo-shell';
+  const context = layer.createDiv({ cls: 'todo-shell' });
   context.dataset.density = source.closest<HTMLElement>('.todo-shell')?.dataset.density ?? 'normal';
   if (source.matches('.todo-board-card')) context.classList.add('todo-board-card');
   if (source.matches('.todo-planner-task')) context.classList.add('todo-calendar-planning');
   context.append(clone);
-  layer.append(context);
  }
  layer.style.width = bounds.width + 'px';
  clone.style.height = bounds.height + 'px';

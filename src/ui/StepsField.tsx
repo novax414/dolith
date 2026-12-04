@@ -108,7 +108,7 @@ export function StepsField({ body, disabled, change }: { body: string; disabled:
     onClick={() => setEditor({ text: '' })}><Icon name="plus" size={15}/>Add step</button>
   </div>
   {steps.map((step, index) => <div className="todo-step" data-complete={step.done} key={index}>
-   <label className="todo-step-check">
+   <label className="todo-step-check" data-disabled={disabled || undefined}>
     <span className="todo-visually-hidden">{step.text}</span>
     <input className="todo-visually-hidden" type="checkbox" checked={step.done} disabled={disabled} onChange={event => {
      const done = event.target.checked;
@@ -126,7 +126,7 @@ export function StepsField({ body, disabled, change }: { body: string; disabled:
   {editor && (!editor.original || !steps[editor.original.index]) && <div className="todo-step todo-step-new" onBlur={event => {
    if (!discarding.current && !event.currentTarget.contains(event.relatedTarget)) save(false);
   }}>
-   <label className="todo-step-check">
+   <label className="todo-step-check" data-disabled="true">
     <span className="todo-visually-hidden">Complete new step</span>
     <input className="todo-visually-hidden" type="checkbox" checked={false} disabled />
     <span className="todo-step-box" aria-hidden="true" />

@@ -128,12 +128,14 @@ function Fixture(){
   pickRepeat={(request, anchor) => new RepeatModal(hostApp, request).openNear(anchor)} dateActions={dateActions} pickSelection={pickSelection} showDrafts={showDrafts} showListMenu={(event,list)=>nativeActions.list(event,list)} showTaskMenu={(event,task,handlers)=>nativeActions.task(event,task,handlers)} store={store} openNote={path=>opened.push(path)} scope={scope} showNavigation={()=>{setScope(current=>current==='all'?'done':'all');setNavigationRevision(value=>value+1);}} renderMarkdown={renderMarkdown} confirmDiscard={confirmDiscard} editor={editor} navigationRevision={navigationRevision}/></div></section></div></>;
 }
 interface CreateOptions { text?: string; cls?: string; attr?: Record<string,string> }
-function createElement(parent:HTMLElement,tag:string,options:CreateOptions|string={}):HTMLElement {const config=typeof options==='string'?{cls:options}:options;const element=document.createElement(tag);if(config.text)element.textContent=config.text;if(config.cls)element.className=config.cls;for(const [key,value]of Object.entries(config.attr||{}))element.setAttribute(key,value);parent.append(element);return element;}
+function createElement(parent:Node,tag:string,options:CreateOptions|string={}):HTMLElement {const config=typeof options==='string'?{cls:options}:options;const element=(parent.ownerDocument ?? document).createElement(tag);if(config.text)element.textContent=config.text;if(config.cls)element.className=config.cls;for(const [key,value]of Object.entries(config.attr||{}))element.setAttribute(key,value);parent.appendChild(element);return element;}
+Object.defineProperties(Node.prototype,{
+ createEl:{configurable:true,value(this:Node,tag:string,options?:CreateOptions){return createElement(this,tag,options);}},
+ createDiv:{configurable:true,value(this:Node,options?:CreateOptions|string){return createElement(this,'div',options);}},
+ createSpan:{configurable:true,value(this:Node,options?:CreateOptions){return createElement(this,'span',options);}}
+});
 Object.defineProperties(HTMLElement.prototype,{
  doc:{configurable:true,get(this:HTMLElement){return this.ownerDocument;}},
- createEl:{configurable:true,value(this:HTMLElement,tag:string,options?:CreateOptions){return createElement(this,tag,options);}},
- createDiv:{configurable:true,value(this:HTMLElement,options?:CreateOptions|string){return createElement(this,'div',options);}},
- createSpan:{configurable:true,value(this:HTMLElement,options?:CreateOptions){return createElement(this,'span',options);}},
  addClass:{configurable:true,value(this:HTMLElement,...names:string[]){this.classList.add(...names);}},
  empty:{configurable:true,value(this:HTMLElement){this.replaceChildren();}},
  setText:{configurable:true,value(this:HTMLElement,text:string){this.textContent=text;}}

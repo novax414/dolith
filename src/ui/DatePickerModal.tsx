@@ -15,8 +15,10 @@ export function dateActions(app: App, event: MouseEvent, value: string | undefin
  const menu = new Menu(); if (!Platform.isMobile) menu.setUseNativeMenu(false);
  const title = (text: string): string | DocumentFragment => {
   if (Platform.isMobile) return text;
-  const doc = (event.target as Node | null)?.ownerDocument || app.workspace.containerEl.ownerDocument;
-  const fragment = doc.createDocumentFragment(); const label = doc.createElement('span'); label.className = 'todo-date-menu-label'; label.textContent = text; fragment.append(label); return fragment;
+  const doc = target?.ownerDocument ?? app.workspace.containerEl.ownerDocument;
+  const fragment = doc.createDocumentFragment();
+  fragment.createSpan({ cls: 'todo-date-menu-label', text });
+  return fragment;
  };
  menu.addItem(item => item.setTitle(title('Today')).setIcon('calendar-check').onClick(() => change(localDate())));
  menu.addItem(item => item.setTitle(title('Tomorrow')).setIcon('calendar-plus').onClick(() => change(nextDate(localDate()))));

@@ -16,6 +16,7 @@ export class SelectionModal extends PluginModal {
 
  onOpen(): void {
   this.modalEl.addClass('todo-selection-modal');
+  this.containerEl.addClass('todo-selection-overlay');
   this.setTitle(this.request.title);
   this.contentEl.addClass('obsidian-todo-ui');
   this.root = createRoot(this.contentEl);

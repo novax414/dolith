@@ -42,7 +42,7 @@ export function TaskDetail({ changeStatus, draft, snapshot, saving, change, flus
  const ambiguous = (path: string, field: 'lists' | 'related') => edit[field].some(other => other !== path && name(other) === name(path));
  const name = (path: string) => snapshot.lists.find(item => item.path === path)?.title || snapshot.notes.find(item => item.path === path)?.title || path;
 
- return <form className="todo-editor todo-detail" aria-labelledby={labelId} onSubmit={event => { event.preventDefault(); flush(); }} onBlur={flush}>
+ return <form className="todo-editor todo-detail" data-created={!!document.task.createdAt || undefined} aria-labelledby={labelId} onSubmit={event => { event.preventDefault(); flush(); }} onBlur={flush}>
   <span id={labelId} className="todo-visually-hidden">Task details</span><header className="todo-detail-toolbar"><button type="button" className="todo-quiet-button" disabled={saving} onClick={back}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>Tasks</button><div className="todo-actions"><ImportantButton value={edit.important ?? document.task.important ?? false} disabled={saving} label="Important task" toggle={() => change(current=>({important:!(current.important ?? document.task.important ?? false)}),true)} />
    <NamedButton type="button" className="todo-icon-button" label="Task actions" disabled={saving} onClick={event => actions(event.nativeEvent)}><Icon name="more"/></NamedButton>
   </div></header>
