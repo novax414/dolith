@@ -1,7 +1,7 @@
 {
 	"id": "dolith",
 	"name": "Dolith",
-	"version": "1.0.0",
+	"version": "1.0.1",
 	"minAppVersion": "1.15.1",
 	"description": "Manage tasks as Markdown notes. Plan with lists, a board, or a calendar, and link tasks to your project notes.",
 	"author": "novax414",
