@@ -1,10 +1,8 @@
-# Dolith
-
-<img src="assets/logo.svg" alt="" width="56">
+<h1><img src="assets/logo.svg" alt="" width="40" height="40" align="absmiddle"> Dolith</h1>
 
 **Simple by design. Powerful when needed.**
 
-Dolith is a task manager for Obsidian on desktop and mobile. Capture a task in seconds, then plan your day or manage a project from its own note. Tasks and lists are ordinary Markdown notes in your vault. You can read and edit them even with Dolith disabled.
+Dolith is a Markdown-native task manager for Obsidian, designed for desktop and mobile. Capture a task in seconds, then plan your day or manage a project from its own note. Tasks and lists are ordinary Markdown notes in your vault. You can read and edit them even with Dolith disabled.
 
 ![Dolith in Obsidian with its navigation sidebar, the Studio refresh list, and a task detail](assets/dolith-overview.png)
 

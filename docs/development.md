@@ -29,6 +29,17 @@ To reproduce the release, check out its tag and use `npm ci` with the committed 
 
 For simulated desktop and narrow layouts, see the [isolated UI test harness](../tests/ui-review/README.md).
 
+## Bump the release version
+
+Replace `X.Y.Z` with the new version and run these commands from a clean working tree.
+
+```sh
+npm version X.Y.Z --no-git-tag-version
+npm run version
+```
+
+The first command updates `package.json` and `package-lock.json`. With `ignore-scripts=true`, it skips the version lifecycle script. The explicit second command updates and stages `manifest.json` and `versions.json`. Check that both package versions, the lockfile root entry, and the manifest agree, and that `versions.json` maps the new version to the manifest’s `minAppVersion`. Commit all four files before creating the matching release tag.
+
 ## Project credits
 
 Dolith started from the [Obsidian Sample Plugin](https://github.com/obsidianmd/obsidian-sample-plugin/tree/07ceb81d1fb3384af611ebf665a1ec42a7e5926d). See the [MIT License](../LICENSE) and [third-party notices](../THIRD_PARTY_NOTICES.md) for the template and bundled libraries.

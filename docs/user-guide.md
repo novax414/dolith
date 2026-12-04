@@ -100,7 +100,7 @@ related:
 ---
 ```
 
-A list note uses the `todo-list` type. The note body holds the Markdown description and a marked checklist for steps. Use **Open as Markdown** to inspect a note and keep its ID when editing Properties by hand.
+The task note body holds the Markdown description and a checklist for steps between Dolith’s step markers. A list note uses the `todo-list` type and holds its description in the body. Use **Open as Markdown** to inspect a note and keep its ID when editing Properties by hand.
 
 Dolith reads and writes notes inside the vault. It does not send data to a service, collect telemetry, or require an account. If you have enabled vault sync, saved Markdown notes in synced folders are handled by your sync service. List removal recovery copies are Markdown files in the vault too.
 
