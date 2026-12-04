@@ -70,6 +70,10 @@ New tasks and lists use a short ID in their Markdown filenames, so devices can c
 
 Task details autosave. If an external edit interrupts a save, Dolith keeps the unsaved draft on that device. Use **Recover local edits** if the command is available. To keep a list and its links for later, archive it from its menu. Use **Match filename to title** in a task or list menu to update the title portion of its filename.
 
+### Recover deleted files
+
+Dolith moves removed task and list notes to the vault’s local trash folder (`.trash`), even if Obsidian is set to delete files permanently. To restore a note, move its Markdown file from `.trash` back to its original location in the vault. When you remove a list, its tasks stay in the vault. Dolith saves a recovery copy in the data folder before removing list memberships. Use that copy to identify the affected tasks and reassign them to the restored list.
+
 ## Sync between devices
 
 With Obsidian Sync, connect your local vaults to the same remote vault and include all folders holding Dolith notes. If you use a custom **Data folder**, choose it on each device. Dolith preferences and unsaved drafts stay on the device. This includes manually arranged orders. [Obsidian Sync settings](https://obsidian.md/help/sync/settings)
