@@ -223,7 +223,8 @@ export function PlannerCalendar({ tasks, today, showCompleted, render, open, sel
   if (!request || request.key !== agendaKey) return;
   agendaFocus.current = null;
   const row = agenda.current?.querySelector('.todo-task-list')?.children[request.index];
-  const target = row?.matches('button') ? row as HTMLButtonElement : row?.querySelector<HTMLButtonElement>('button.todo-task-content');
+  const win = row?.ownerDocument.defaultView;
+  const target = win && row instanceof win.HTMLButtonElement ? row : row?.querySelector<HTMLButtonElement>('button.todo-task-content');
   (target ?? agenda.current?.querySelector('h2'))?.focus({ preventScroll: true });
   target?.scrollIntoView({ block: 'nearest' });
  }, [agendaKey, agendaPage]);

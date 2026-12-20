@@ -1,3 +1,4 @@
+import { hostFragment } from './hostFragment.ts';
 import { PluginModal } from './PluginModal';
 import { App, Menu, Platform } from 'obsidian';
 import { createRoot } from 'react-dom/client';
@@ -13,7 +14,7 @@ export function dateActions(app: App, event: MouseEvent, value: string | undefin
  const title = (text: string): string | DocumentFragment => {
   if (Platform.isMobile) return text;
   const doc = (event.target as Node | null)?.ownerDocument || app.workspace.containerEl.ownerDocument;
-  const fragment = doc.createDocumentFragment(); fragment.createSpan({ cls: 'todo-date-menu-label', text }); return fragment;
+  const fragment = hostFragment(doc); fragment.createSpan({ cls: 'todo-date-menu-label', text }); return fragment;
  };
  const plannedOnly = options?.plannedOnly;
  menu.addItem(item => item.setTitle(title(plannedOnly ? 'Plan for today' : planning ? 'Due today' : 'Today')).setIcon('calendar-check').onClick(() => change(localDate())));

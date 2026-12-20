@@ -15,6 +15,7 @@
 		"allowSyntheticDefaultImports": true,
 		"lib": [
 			"ES2021",
+			"ES2022.Array",
 			"DOM"
 		],
 		"jsx": "react-jsx",

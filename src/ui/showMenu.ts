@@ -1,4 +1,5 @@
 import type { Menu } from 'obsidian';
+import { hostFragment } from './hostFragment.ts';
 
 // An event in a pop-out can belong to a different JavaScript realm.
 export function menuTarget(event: MouseEvent): Element | undefined {
@@ -13,7 +14,7 @@ export function addMenuHeading(menu: Menu, event: MouseEvent, title: string): vo
   menu.addItem(item => item.setTitle(title).setIsLabel(true));
   return;
  }
- const fragment = doc.createDocumentFragment();
+ const fragment = hostFragment(doc);
  fragment.createSpan({ cls: 'dolith-menu-heading', text: title });
  menu.addItem(item => item.setTitle(fragment).setIsLabel(true));
 }

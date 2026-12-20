@@ -101,9 +101,6 @@ export class TodoSettings extends PluginSettingTab {
   ];
  }
 
- // The SDK still declares display as abstract; supported hosts render getSettingDefinitions.
- display(): void {}
-
  private addLogo(setting: Setting): void {
   setting.settingEl.addClass('todo-brand-setting');
   setting.nameEl.prepend(createEl('img', { cls: 'todo-brand-logo', attr: { src: logo, alt: '', width: '48', height: '48' } }));

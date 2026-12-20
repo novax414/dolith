@@ -1,3 +1,5 @@
+import { hostFragment } from './hostFragment.ts';
+
 /** Keep a short excerpt and treat Markdown images and note embeds as text links. */
 export function inlineMarkdownSource(text: string): string {
  const lines = text.replace(/^(?:\s*(?:<!--[\s\S]*?-->|%%[\s\S]*?%%))+/, '').split(/\r?\n/);
@@ -35,7 +37,7 @@ const blockTags = new Set(['br', 'div', 'p', 'li', 'blockquote', 'h1', 'h2', 'h3
 
 export function flattenMarkdownPreview(rendered: HTMLElement): DocumentFragment {
  const document = rendered.ownerDocument;
- const output = document.createDocumentFragment();
+ const output = hostFragment(document);
  function append(node: Node, destination: HTMLElement | DocumentFragment): void {
   if (node.nodeType === 3) { destination.appendChild(document.createTextNode(node.textContent ?? '')); return; }
   if (node.nodeType !== 1) return;
