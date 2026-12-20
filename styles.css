@@ -43,7 +43,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  text-align:center; overflow-wrap:anywhere;
 }
 .obsidian-todo-view .todo-task-pages > button:last-child svg { transform:rotate(180deg); }
-:is(.obsidian-todo-view, .todo-embedded) .todo-task { box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 57px; padding: 5px 12px; }
+:is(.obsidian-todo-view, .todo-embedded) .todo-task { position: relative; box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 57px; padding: 5px 12px; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-task {
  border: 1px solid var(--background-modifier-border); border-radius: 8px;
  background: color-mix(in srgb, var(--background-secondary) 94%, var(--text-normal) 6%);
@@ -55,11 +55,22 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-view .todo-task-list .todo-task.is-selected {
  background:color-mix(in srgb, var(--interactive-accent) 10%, var(--background-secondary));
 }
-:is(.obsidian-todo-view, .todo-embedded) .todo-task:has(> .todo-task-content:focus-visible) { border-color: var(--interactive-accent); }
+/* Anchor the non-interactive focus ring to the whole task, not just its title button. */
+:is(.obsidian-todo-view, .todo-embedded) .todo-task > button.todo-task-content,
+.obsidian-todo-view .todo-reschedule-check { position: static; }
+:is(.obsidian-todo-view, .todo-embedded) .todo-task > button.todo-task-content:focus-visible::after,
+.obsidian-todo-view .todo-reschedule-focus {
+ pointer-events: none; position: absolute; inset: -1px; border-radius: 8px;
+}
+:is(.obsidian-todo-view, .todo-embedded) .todo-task > button.todo-task-content:focus-visible::after { content: ''; }
+:is(.obsidian-todo-view, .todo-embedded) .todo-task > button.todo-task-content:focus-visible::after,
+.obsidian-todo-view .todo-reschedule-check input:focus-visible + .todo-reschedule-focus {
+ outline: 1px solid var(--interactive-accent); outline-offset: -1px;
+}
 :is(.obsidian-todo-view, .todo-embedded) .todo-task > button.todo-task-content:focus-visible { outline: none; box-shadow: none; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-check { display: grid; place-items: center; min-width: 36px; min-height: 40px; cursor: pointer; }
 
-:is(.obsidian-todo-view, .todo-embedded) .is-done .todo-task-title { color: color-mix(in srgb, var(--text-muted) 55%, var(--text-normal)); text-decoration-line: line-through; }
+:is(.obsidian-todo-view, .todo-embedded) .is-done .todo-task-title { color: color-mix(in srgb, var(--text-muted) 55%, var(--text-normal)); text-decoration: line-through; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-date-overdue { color: color-mix(in srgb, var(--text-error) 40%, var(--text-normal)); }
 :is(.obsidian-todo-view, .todo-embedded) .todo-date-today { color: color-mix(in srgb, var(--color-blue) 35%, var(--text-normal)); }
 .obsidian-todo-view .todo-empty { padding: 32px 16px; color: var(--text-muted); text-align: center; }
@@ -296,7 +307,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-view textarea.todo-detail-title:focus-visible { border-color:transparent; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-add:focus-within { box-shadow:none; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-check { min-width:44px; border-radius:6px; }
-:is(.obsidian-todo-view, .todo-embedded) .todo-quick-add { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:4px; }
+:is(.obsidian-todo-view, .todo-embedded) .todo-quick-add { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 4px; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-title-row { grid-column:1 / -1; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-options { align-items:center; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-footer { align-self:center; justify-self:end; }
@@ -396,7 +407,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .is-mobile .obsidian-todo-ui .todo-selection .todo-selection-remove { min-width: 44px; }
 .obsidian-todo-view .todo-selection button:focus-visible { outline-offset: -2px; }
 @media (hover:hover) and (pointer:fine) {
- .obsidian-todo-view .todo-selection button.todo-selection-name:hover { background: transparent; text-decoration-line: underline; text-underline-offset: 3px; }
+ .obsidian-todo-view .todo-selection button.todo-selection-name:hover { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
  .obsidian-todo-view .todo-selection-remove:hover > span { background: var(--background-modifier-hover); color: var(--text-normal); }
 }
 
@@ -528,14 +539,15 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  outline: 2px solid var(--text-accent); outline-offset: 3px;
 }
 @media (forced-colors: active) {
- :is(.obsidian-todo-view, .todo-embedded) .todo-task:has(> .todo-task-content:focus-visible) { border-color: Highlight; }
+ :is(.obsidian-todo-view, .todo-embedded) .todo-task > button.todo-task-content:focus-visible::after,
+ .obsidian-todo-view .todo-reschedule-check input:focus-visible + .todo-reschedule-focus { outline-color: Highlight; }
  :is(.obsidian-todo-view, .todo-embedded) .todo-check input:checked {
   forced-color-adjust: none; background: Highlight; border-color: Highlight;
  }
  :is(.obsidian-todo-view, .todo-embedded) .todo-check input:checked + .todo-check-mark {
   forced-color-adjust: none; color: HighlightText;
  }
- .todo-native-navigation nav.todo-navigation button[aria-current=page]:focus-visible .todo-navigation-name { text-decoration-line:underline; }
+ .todo-native-navigation nav.todo-navigation button[aria-current=page]:focus-visible .todo-navigation-name { text-decoration:underline; }
  .obsidian-todo-view .todo-step-check input:checked + .todo-step-box {
   forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText;
  }
@@ -548,7 +560,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  font: 500 14px/var(--todo-step-line-height) var(--font-interface, sans-serif); text-align: start; white-space: pre-wrap;
  overflow-wrap: anywhere; color: var(--text-normal); border: 0; border-radius: 0; box-shadow: none; background: transparent;
 }
-.obsidian-todo-view .todo-step[data-complete=true] button.todo-step-name { color: var(--text-muted); text-decoration-line: line-through; }
+.obsidian-todo-view .todo-step[data-complete=true] button.todo-step-name { color: var(--text-muted); text-decoration: line-through; }
 .obsidian-todo-view .todo-step textarea.todo-step-editor {
  height: var(--todo-editor-height, auto); resize: none; overflow: hidden; outline: none;
 }
@@ -670,7 +682,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 }
 .obsidian-todo-view .todo-planner-task span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .obsidian-todo-view .todo-planner-task svg { flex:none; }
-.obsidian-todo-view .todo-planner-task[data-completed=true] { color:var(--text-muted); text-decoration-line:line-through; }
+.obsidian-todo-view .todo-planner-task[data-completed=true] { color:var(--text-muted); text-decoration:line-through; }
 .obsidian-todo-view button.todo-planner-more {
  grid-column:3; grid-row:1; justify-self:end; position:relative; z-index:1; height:24px; min-height:24px; min-width:24px;
  padding:0 4px; box-shadow:none; background:transparent; color:var(--text-muted); font-size:var(--font-ui-smaller);
@@ -944,7 +956,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-view .todo-reschedule-result ul { margin-block:4px 0; padding-inline-start:20px; }
 .obsidian-todo-view .todo-reschedule-row { cursor:pointer; }
 .obsidian-todo-view .todo-reschedule-row .todo-task-content { min-width:0; padding-block:2px; }
-.obsidian-todo-view .todo-reschedule-row:is([data-selected=true],:has(input:focus-visible)) { border-color:var(--interactive-accent); }
+.obsidian-todo-view .todo-reschedule-row[data-selected=true] { border-color:var(--interactive-accent); }
 .obsidian-todo-view .todo-reschedule-row[data-selected=true] {
  background:color-mix(in srgb,var(--background-secondary) 90%,var(--interactive-accent));
 }
@@ -1065,7 +1077,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-view .todo-recovery-link { display: block; white-space: normal; height: auto; text-align: start; overflow-wrap: anywhere; }
 @media (forced-colors: active) {
  .obsidian-todo-view button.todo-planner-day[aria-pressed=true]::after { outline:2px solid Highlight; outline-offset:-2px; }
- .obsidian-todo-view [aria-current=date] > .todo-planner-day-number { font-weight:700; text-decoration-line:underline; }
+ .obsidian-todo-view [aria-current=date] > .todo-planner-day-number { font-weight:700; text-decoration:underline; }
  .obsidian-todo-view .todo-planner-count-dot { forced-color-adjust:none; background:CanvasText; }
 }
 
@@ -1341,7 +1353,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  display:grid; place-items:center; flex:0 0 44px; inline-size:44px; padding:0; margin-inline:0;
 }
 .obsidian-todo-ui.todo-undo-toast {
- display:grid; grid-template-columns:minmax(0,1fr) auto auto; column-gap:4px;
+ display:grid; grid-template-columns:minmax(0,1fr) auto auto; gap:0 4px;
  max-inline-size:min(34rem,calc(100vw - 32px)); padding:4px 6px 4px 12px;
  border-radius:12px; background:var(--background-primary-alt,var(--background-secondary));
 }
@@ -1355,7 +1367,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  max-inline-size:100%; margin-inline:auto; padding-inline-start:12px;
 }
 .is-mobile .obsidian-todo-ui.todo-undo-toast[data-above-reschedule] { margin-block-end:60px; }
-.obsidian-todo-view .todo-header button.todo-heading-link { display:inline-grid; grid-template-columns:minmax(0,1fr) max-content; column-gap:6px; align-items:center; }
+.obsidian-todo-view .todo-header button.todo-heading-link { display:inline-grid; grid-template-columns:minmax(0,1fr) max-content; gap:0 6px; align-items:center; }
 .obsidian-todo-view .todo-header .todo-heading-link > .todo-heading-name { display:block; min-inline-size:0; color:inherit; font:inherit; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .obsidian-todo-view .todo-header .todo-heading-link > .todo-heading-arrow { margin:0; display:grid; place-items:center; }
 @container todo-list-pane (max-width:480px) {

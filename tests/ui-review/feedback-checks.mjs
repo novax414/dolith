@@ -8,7 +8,8 @@ export async function feedbackChecks(page, artifactDir){
  await page.locator('.todo-detail-pane').waitFor();
  const selectedBorder=await task.evaluate(el=>getComputedStyle(el).borderColor);
  const otherTask=page.locator('.todo-task:not(.is-selected)').first();
- const unfocusedBorder=await otherTask.evaluate(el=>getComputedStyle(el).borderColor);
+ const rowFocus=el=>{const style=getComputedStyle(el,'::after');return {content:style.content,outline:style.outlineStyle,inset:style.inset,pointerEvents:style.pointerEvents};};
+ assert.equal((await otherTask.locator('.todo-task-content').evaluate(rowFocus)).content,'none');
  await page.keyboard.press('ArrowDown');
  assert.equal(await taskContent.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
  assert.equal(await task.evaluate(el=>getComputedStyle(el).borderColor),selectedBorder);
@@ -16,7 +17,7 @@ export async function feedbackChecks(page, artifactDir){
  await otherTask.locator('.todo-check input').focus();
  await page.keyboard.press('Tab');
  assert.equal(await otherTask.locator('.todo-task-content').evaluate(el=>el.matches(':focus-visible')),true);
- assert.notEqual(await otherTask.evaluate(el=>getComputedStyle(el).borderColor),unfocusedBorder);
+ assert.deepEqual(await otherTask.locator('.todo-task-content').evaluate(rowFocus),{content:'""',outline:'solid',inset:'-1px',pointerEvents:'none'});
  assert.equal(await otherTask.locator('.todo-task-content').evaluate(el=>getComputedStyle(el).outlineStyle),'none');
  const title=page.locator('textarea.todo-detail-title');await title.focus();const titleStyle=await title.evaluate(el=>{const c=getComputedStyle(el);return {border:c.borderBottomColor,outline:c.outlineStyle,shadow:c.boxShadow};});assert.equal(titleStyle.border,'rgba(0, 0, 0, 0)');assert.equal(titleStyle.outline,'none');assert.equal(titleStyle.shadow,'none');const pane=page.locator('.todo-list-pane');await pane.click({position:{x:20,y:(await pane.boundingBox()).height-5}});await page.waitForFunction(()=>!document.querySelector('.todo-detail-pane'));
  await page.evaluate(()=>{window.uiReview.ensureFiftyLists();window.uiReview.openNavigation();});

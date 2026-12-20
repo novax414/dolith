@@ -176,6 +176,7 @@ Object.defineProperties(HTMLElement.prototype,{
 });
 Object.defineProperty(DocumentFragment.prototype,'createEl',{configurable:true,value(this:DocumentFragment,tag:string,options?:CreateOptions){return createElement(this,tag,options);}});
 Object.defineProperty(DocumentFragment.prototype,'createSpan',{configurable:true,value(this:DocumentFragment,options?:CreateOptions){return createElement(this,'span',options);}});
+Object.defineProperty(window,'createFragment',{configurable:true,value(){return document.createDocumentFragment();}});
 Object.defineProperty(window,'createDiv',{configurable:true,value(options?:CreateOptions){return createElement(document.createDocumentFragment(),'div',options);}});
 Object.defineProperty(window,'createEl',{configurable:true,value(tag:string,options?:CreateOptions){return createElement(document.createDocumentFragment(),tag,options);}});
 Object.defineProperty(Node.prototype,'instanceOf',{configurable:true,value(this:Node,kind:typeof Node){return Object.prototype.isPrototypeOf.call(kind.prototype,this);}});

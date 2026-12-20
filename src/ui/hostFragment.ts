@@ -2,6 +2,6 @@
 export function hostFragment(document: Document): DocumentFragment {
  const win = document.defaultView;
  if (win?.createFragment) return win.createFragment();
- // A detached document has no Window on which Obsidian can install its helper.
- return document.createDocumentFragment();
+ // A detached document has no window; keep the host fragment helpers when adopting it.
+ return document.adoptNode(createFragment());
 }

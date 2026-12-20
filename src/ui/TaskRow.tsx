@@ -81,6 +81,7 @@ export function SelectableTaskRow({ checked, disabled, change, ...properties }: 
   <span className="todo-reschedule-check">
    <input type="checkbox" checked={checked} aria-labelledby={label} aria-describedby={metadata ? metadataId : undefined}
     disabled={disabled} onChange={event => change(event.currentTarget.checked)} />
+   <span className="todo-reschedule-focus" aria-hidden="true" />
   </span>
   <span className="todo-task-content">
    <span id={label} className="todo-task-title"><span className="todo-visually-hidden">Select </span>{properties.task.title}</span>
