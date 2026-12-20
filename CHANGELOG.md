@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- Improved keyboard focus visibility on task rows, including in high-contrast mode.
+- Refined compatibility with Obsidian's interface across windows and updated plugin review checks.
+- No changes to task data or vault format. Obsidian 1.15.1 or later is still required.
+
+
 ## 1.1.0
 
 ### Planning and views
