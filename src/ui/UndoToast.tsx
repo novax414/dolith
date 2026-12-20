@@ -2,7 +2,7 @@ import { NamedButton } from './NamedButton';
 import { createPortal } from 'react-dom';
 import { useEffect, useRef } from 'react';
 import { Icon } from './Icon';
-export function UndoToast({ host, disabled, undo, dismiss, message = 'Removed from Important', aboveReschedule = false }: { host: HTMLElement; disabled: boolean; undo: () => void; dismiss: () => void; message?: string; aboveReschedule?: boolean }) {
+export function UndoToast({ host, disabled, undo, dismiss, message = 'Removed from Important', aboveReschedule = false, action }: { host: HTMLElement; disabled: boolean; undo: () => void; dismiss: () => void; message?: string; aboveReschedule?: boolean; action?: object }) {
  const toast = useRef<HTMLDivElement>(null);
  useEffect(() => {
   const doc = host.ownerDocument;
@@ -35,6 +35,6 @@ export function UndoToast({ host, disabled, undo, dismiss, message = 'Removed fr
    element.removeEventListener('focusin', focusIn);
    element.removeEventListener('focusout', focusOut);
   };
- }, [host, dismiss]);
- return createPortal(<div ref={toast} className="obsidian-todo-ui todo-undo-toast" data-above-reschedule={aboveReschedule || undefined} role="status"><span>{message}</span><button type="button" className="todo-quiet-button" disabled={disabled} onClick={undo}>Undo</button><NamedButton type="button" className="todo-icon-button" label="Dismiss undo" onClick={dismiss}><Icon name="close"/></NamedButton></div>, host.ownerDocument.body);
+ }, [host, dismiss, action]);
+ return createPortal(<div ref={toast} className="obsidian-todo-ui todo-undo-toast" data-above-reschedule={aboveReschedule || undefined} role="status"><span>{message}</span><button type="button" className="todo-quiet-button" disabled={disabled} onClick={undo}>Undo</button><NamedButton type="button" className="todo-icon-button todo-glyph-close-button" label="Dismiss undo" onClick={dismiss}><Icon name="close"/></NamedButton></div>, host.ownerDocument.body);
 }

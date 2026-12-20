@@ -29,20 +29,20 @@ export function inlineMarkdownSource(text: string): string {
  });
 }
 
-const inlineTags = new Set(['strong', 'em', 'del', 's', 'code', 'mark', 'sub', 'sup']);
+const inlineTags = new Set<keyof HTMLElementTagNameMap>(['strong', 'em', 'del', 's', 'code', 'mark', 'sub', 'sup']);
 const skippedTags = new Set(['script', 'style', 'svg', 'iframe', 'object', 'img', 'video', 'audio', 'pre']);
 const blockTags = new Set(['br', 'div', 'p', 'li', 'blockquote', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6']);
 
 export function flattenMarkdownPreview(rendered: HTMLElement): DocumentFragment {
  const document = rendered.ownerDocument;
  const output = document.createDocumentFragment();
- function append(node: Node, destination: Node): void {
+ function append(node: Node, destination: HTMLElement | DocumentFragment): void {
   if (node.nodeType === 3) { destination.appendChild(document.createTextNode(node.textContent ?? '')); return; }
   if (node.nodeType !== 1) return;
-  const tag = (node as Element).localName;
+  const tag = (node as Element).localName as keyof HTMLElementTagNameMap;
   if (skippedTags.has(tag)) return;
   if (blockTags.has(tag)) destination.appendChild(document.createTextNode(' '));
-  const target = inlineTags.has(tag) ? destination.appendChild(document.createElement(tag)) : destination;
+  const target = inlineTags.has(tag) ? destination.createEl(tag) : destination;
   for (const child of Array.from(node.childNodes)) append(child, target);
   if (blockTags.has(tag) && tag !== 'br') destination.appendChild(document.createTextNode(' '));
  }

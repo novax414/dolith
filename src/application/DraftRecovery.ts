@@ -16,8 +16,15 @@ export class DraftRecovery {
   }
  }
  isActive(id:string):boolean{return this.active.has(id);}
- hasOrphanedEdits(): boolean { return Object.keys(this.sessions).some(id => !this.active.has(id)); }
- register(id:string):()=>void {this.active.add(id);return()=>this.active.delete(id);}
+ private claimedByAnother(source:string,recipient?:string):boolean {
+  for(const [owner,sources] of this.claims) if(owner!==recipient&&this.active.has(owner)&&sources.has(source))return true;
+  return false;
+ }
+ hasOrphanedEdits(): boolean { return Object.keys(this.sessions).some(id => !this.active.has(id)&&!this.claimedByAnother(id)); }
+ register(id:string):()=>void {
+  this.active.add(id);
+  return()=>{this.active.delete(id);this.claims.delete(id);};
+ }
  save(id:string,session:DetailSession):void {
   const details=Object.fromEntries(Object.entries(session.details).filter(([,draft])=>isDetailDirty(draft)));
   const next={...this.sessions};
@@ -27,13 +34,31 @@ export class DraftRecovery {
  }
  /** Claim orphan versions without collapsing two distinct edits of the same task. */
  recover(id:string,workspace:DetailSession):DetailSession {
-  const details={...workspace.details,...this.sessions[id]?.details};let selectedDetail=workspace.selectedDetail;
+  const details={...workspace.details};let selectedDetail=workspace.selectedDetail;
+  for (const [key, draft] of Object.entries(this.sessions[id]?.details ?? {})) {
+   const current = Object.prototype.hasOwnProperty.call(details, key) ? details[key] : undefined;
+   if (!current || !isDetailDirty(current)) {
+    details[key] = draft;
+    continue;
+   }
+   // The live editor may have advanced since the last durable journal write.
+   if (current.document.source === draft.document.source && current.document.task.id === draft.document.task.id &&
+       current.document.task.path === draft.document.task.path) continue;
+   const base = key + '\nrecovery-' + id;
+   let target = base, counter = 2;
+   while (Object.prototype.hasOwnProperty.call(details, target) && JSON.stringify(details[target]) !== JSON.stringify(draft))
+    target = base + '-' + counter++;
+   details[target] = draft;
+  }
   const claimed=this.claims.get(id)||new Set<string>();
   for(const [owner,session]of Object.entries(this.sessions)) {
-   if(owner===id||this.active.has(owner))continue;
+   if(owner===id||this.active.has(owner)||this.claimedByAnother(owner,id))continue;
    for(const [key,draft]of Object.entries(session.details)) {
     if(Object.prototype.hasOwnProperty.call(details,key)&&JSON.stringify(details[key])===JSON.stringify(draft))continue;
-    const target=Object.prototype.hasOwnProperty.call(details,key)?key+'\nrecovery-'+owner:key;details[target]=draft;
+    const base=Object.prototype.hasOwnProperty.call(details,key)?key+'\nrecovery-'+owner:key;
+    let target=base,counter=2;
+    while(Object.prototype.hasOwnProperty.call(details,target)&&JSON.stringify(details[target])!==JSON.stringify(draft))target=base+'-'+counter++;
+    details[target]=draft;
     if(!selectedDetail)selectedDetail=target;
    }
    claimed.add(owner);

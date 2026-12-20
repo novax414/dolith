@@ -1,3 +1,4 @@
+import { isWindowElement } from './windowElement';
 import { LONG_PRESS_MS, TASK_HOLD_MS, TouchMenuSequence } from './TouchMenuSequence';
 
 /** Only task/List surfaces own a long press. Obsidian still owns the menu and its dismissal. */
@@ -13,7 +14,7 @@ export function registerTouchMenus(root: HTMLElement): () => void {
   }
   sequence.reset();
   const origin = event.target;
-  if (!(origin instanceof win.Element)) return;
+  if (!(isWindowElement(origin, win))) return;
   if (origin.closest('[data-list-reorder], [data-task-reorder]')) return;
   const surface = origin.closest('[data-todo-touch-menu]');
   const touch = event.touches[0];

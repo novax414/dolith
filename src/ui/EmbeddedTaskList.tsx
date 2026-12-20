@@ -5,18 +5,17 @@ import type { ShowTaskMenu, TaskActionHandlers } from './NativeActions';
 import type { TaskDocument } from '../domain/taskDocument';
 import { DATE_LOCALE } from './dateLocale';
 import { watchLocalDay } from './watchLocalDay';
-import type { CompletionReceipt } from '../application/completeNoteTask';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { DAY_SCOPE, localDate, matchesNoteScope, selectTasks } from '../domain/task';
 import type { NewTask, Snapshot, Task, TaskStatus, TaskStore } from '../domain/task';
-import { noteTaskDefaults } from '../domain/noteTaskBlock';
+import { noteTaskDefaults, resolveEmbeddedSmartScope } from '../domain/noteTaskBlock';
 import { Icon } from './Icon';
 import { NamedButton } from './NamedButton';
 
 interface Props {
  store: TaskStore;
- kind: 'day' | 'related';
+ kind: 'day' | 'related' | 'smart';
  getScope: () => string | undefined;
  open: (scope: string, task?: Task) => Promise<void>;
  controls: TaskFormControls;
@@ -24,7 +23,7 @@ interface Props {
  prepareTask: (task: Task) => Promise<boolean>;
  acceptTask: (document: TaskDocument) => void;
  removeTask: (task: Task) => void;
- complete: (task: Task) => Promise<CompletionReceipt>;
+ complete: (task: Task) => Promise<void>;
 }
 
 const LIMIT = 8;
@@ -37,7 +36,6 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
  const [loadError, setLoadError] = useState('');
  const [actionError, setActionError] = useState('');
  const [busy, setBusy] = useState(false);
- const [receipt, setReceipt] = useState<CompletionReceipt>();
  const [draftScope, setDraftScope] = useState<string>();
  const [created, setCreated] = useState<{ path: string; scope: string; outside: boolean }>();
  const [today, setToday] = useState(localDate);
@@ -73,11 +71,14 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
 
  useEffect(() => {
   const win = section.current?.ownerDocument.defaultView;
-  return win ? watchLocalDay(win, setToday) : undefined;
+  return win ? watchLocalDay(win, setToday, { emitInitial: true }) : undefined;
  }, []);
 
  const scope = data?.scope;
- const rows = scope ? selectTasks(data.snapshot.tasks, scope) : [];
+ const resolved = data && scope ? resolveEmbeddedSmartScope(scope, data.snapshot.lists) : undefined;
+ const smart = resolved?.filter;
+ const missingList = resolved?.missing;
+ const rows = data && resolved && !missingList ? selectTasks(data.snapshot.tasks, resolved.scope, undefined, today) : [];
  const listsByPath = useMemo(() => new Map(data?.snapshot.lists.map(item => [item.path, item])), [data?.snapshot.lists]);
  const createdPath = created?.scope === scope ? created?.path : undefined;
  const createdIndex = rows.findIndex(task => task.path === createdPath);
@@ -95,7 +96,7 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
   const next = typeof target === 'number' && checks?.length ? checks[Math.min(target, checks.length - 1)] : add.current;
   const doc = next?.ownerDocument;
   if (next && doc && doc.activeElement === doc.body) next.focus({ preventScroll: true });
- }, [busy, receipt, data]);
+ }, [busy, data]);
 
  useLayoutEffect(() => {
   const path = focusCreated.current;
@@ -116,6 +117,13 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
   setActionError('');
   try {
    if (getScope() !== scope) throw Error('The note changed. Review this list before continuing.');
+   if (smart && scope) {
+    const snapshot = await store.snapshot();
+    const latest = resolveEmbeddedSmartScope(scope, snapshot.lists);
+    if (!alive.current || getScope() !== scope || latest.missing || latest.scope !== resolved?.scope) {
+     throw Error('This list changed. Review it before continuing.');
+    }
+   }
    await operation();
    if (update && alive.current) await refresh();
    return true;
@@ -131,15 +139,15 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
   }
  }
 
- async function saveDraft(input: NewTask): Promise<void> {
-  if (!scope || !input.title.trim()) return;
-  await run(async () => {
+ async function saveDraft(input: NewTask, keepOpen: boolean): Promise<boolean> {
+  if (!scope || !input.title.trim()) return false;
+  return run(async () => {
    if (scope !== draftScope) throw Error('The note changed. Reopen Add task to use the new context.');
    const path = await store.createTask(input);
    if (alive.current) {
-    focusCreated.current = path;
+    focusCreated.current = keepOpen ? undefined : path;
     setCreated({ path, scope, outside: !matchesNoteScope(input, scope) });
-    setDraftScope(undefined);
+    if (!keepOpen) setDraftScope(undefined);
    }
   }, true);
  }
@@ -152,8 +160,7 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
  async function changeStatus(task: Task, status: TaskStatus): Promise<void> {
   await run(async () => {
    if (status === 'done') {
-    const result = await complete(task);
-    if (alive.current) setReceipt(result);
+    await complete(task);
     return;
    }
    if (!await prepareTask(task)) throw Error('Resolve the pending task edit before continuing.');
@@ -171,6 +178,9 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
 
  function taskActions(task: Task): TaskActionHandlers {
   return {
+   openCopy: copy => {
+    if (alive.current && scope && getScope() === scope) void run(() => open(scope, copy), false);
+   },
    prepare: async () => !writing.current && getScope() === scope && await prepareTask(task),
    accept: acceptTask,
    edit: () => { if (scope) void run(() => open(scope, task), false); },
@@ -189,14 +199,14 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
    if (!(event.target as Element).closest('input')) event.preventDefault();
   }}>
   <header className="todo-embed-heading">
-   <h3 id={headingId}>{day ? 'Tasks for ' + formatDate(day) : kind === 'day' ? 'Scheduled tasks' : 'Linked tasks'}</h3>
+   <h3 id={headingId}>{smart ? smart.name : day ? 'Tasks for ' + formatDate(day) : kind === 'day' ? 'Scheduled tasks' : 'Linked tasks'}</h3>
    {rows.length > LIMIT && scope && <button type="button" className="todo-embed-action" disabled={busy} onClick={() => { void run(() => open(scope), false); }}>Show all ({rows.length})</button>}
   </header>
   {loadError && <div className="todo-embed-error" role="alert">{loadError} <button type="button" className="todo-embed-action" onClick={() => { void refresh(); }}>Retry</button></div>}
   {!data && !loadError && <p className="todo-embed-empty" role="status">Loading tasks…</p>}
   {data && !scope && <p className="todo-embed-empty">{kind === 'day' ? <>Give this note a date in its name or add a Date property called <code>todoDay</code>.</> : 'This note is no longer available.'}</p>}
   {scope && <>
-   {rows.length === 0 && <p className="todo-embed-empty">No open tasks</p>}
+   {missingList ? <p className="todo-embed-error" role="status">List unavailable. Use “Insert task list” to choose a list again.</p> : rows.length === 0 && <p className="todo-embed-empty">No open tasks</p>}
    {rows.length > 0 && <ul className="todo-embed-list" ref={list}>
     {visibleRows.map((task, index) => <li key={JSON.stringify([task.id, task.path])} className="todo-embed-item">
      <TaskRow task={task} today={today} boardCard={false} disabled={busy}
@@ -210,7 +220,7 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
       }} />
     </li>)}
    </ul>}
-   {draftScope === undefined ? <button ref={add} type="button" className="todo-embed-action todo-embed-add" disabled={busy} onClick={() => {
+   {smart ? null : draftScope === undefined ? <button ref={add} type="button" className="todo-embed-action todo-embed-add" disabled={busy} onClick={() => {
     setActionError('');
     flushSync(() => setDraftScope(scope));
     input.current?.focus();
@@ -221,24 +231,10 @@ export function EmbeddedTaskList({ store, kind, getScope, open, controls, showTa
     <span role="status"><Icon name="check" size={14}/>Task added outside this list</span>
     <button ref={openCreated} type="button" className="todo-embed-action" disabled={busy}
      onClick={() => { void run(() => open('all', createdElsewhere), false); }}>Open task</button>
-    <NamedButton type="button" className="todo-icon-button" label="Dismiss added task confirmation"
+    <NamedButton type="button" className="todo-icon-button todo-glyph-close-button" label="Dismiss added task confirmation"
      onClick={() => { flushSync(() => setCreated(undefined)); add.current?.focus({ preventScroll: true }); }}><Icon name="close" size={14}/></NamedButton>
    </div>}
   </>}
-  {receipt && <div className="todo-embed-receipt">
-   <span role="status"><Icon name="check" size={14}/>{receipt.message}</span>
-   <button type="button" className="todo-embed-action" disabled={busy}
-    onClick={() => { restoreFocus.current = 'add'; void run(async () => {
-     await receipt.undo();
-     if (alive.current) setReceipt(undefined);
-    }, true); }}>Undo</button>
-   <NamedButton type="button" className="todo-icon-button" label="Dismiss confirmation"
-    onClick={event => {
-     const wasFocused = event.currentTarget === event.currentTarget.ownerDocument.activeElement;
-     flushSync(() => setReceipt(undefined));
-     if (wasFocused) (input.current ?? add.current)?.focus({ preventScroll: true });
-    }}><Icon name="close" size={14}/></NamedButton>
-  </div>}
   {actionError && <p className="todo-embed-error" role="alert">{actionError}</p>}
  </section>;
 }

@@ -49,6 +49,14 @@ export class DetailEditor {
  private cancelTimer(key:string):void {const timer=this.timers.get(key);if(timer!==undefined)this.clock.clear(timer);this.timers.delete(key);}
  private setDraft(key:string,document:TaskDocument,edit:TaskEdit):void {this.state={...this.state,session:{...this.state.session,details:{...this.state.session.details,[key]:{document,edit}}}};}
  select(key:string):void {this.generation++;if(Object.prototype.hasOwnProperty.call(this.state.session.details,key)){this.state={...this.state,session:{...this.state.session,selectedDetail:key}};this.publish();}}
+ /** Resolve a stored selection without overriding a newer interactive open or another restore. */
+ async restoreSelection(locate: () => Promise<Task | undefined>): Promise<void> {
+  if (this.disposed) return;
+  const request = ++this.generation;
+  const task = await locate();
+  if (task && request === this.generation && !this.disposed) await this.open(task);
+ }
+ cancelSelectionWork(): void { this.generation++; }
  async open(task:Task):Promise<void> {
   const request=++this.generation,existing=this.key(task),cached=existing?this.state.session.details[existing]:undefined;
   if(existing&&cached&&(isDetailDirty(cached)||this.flights.has(existing))){this.select(existing);return;}
@@ -66,7 +74,14 @@ export class DetailEditor {
   const errors={...this.state.errors};if(!this.blocked.has(key))delete errors[key];this.state={...this.state,errors};this.publish();this.cancelTimer(key);if(this.blocked.has(key))return;
   if(immediate){void this.flush(key);}else this.timers.set(key,this.clock.set(()=>{this.timers.delete(key);void this.flush(key);},600));
  }
- async prepare(task:Task):Promise<boolean> {const key=this.key(task);return key?this.flush(key):true;}
+ async prepare(task:Task):Promise<boolean> {
+  const relevant = Object.entries(this.state.session.details).filter(([key, draft]) =>
+   draft.document.task.id === task.id && draft.document.task.path === task.path &&
+   (isDetailDirty(draft) || this.flights.has(key) || this.state.errors[key]));
+  if (relevant.length > 1) return false;
+  const key = relevant[0]?.[0] ?? this.key(task);
+  return key ? this.flush(key) : true;
+ }
  flush(key:string):Promise<boolean> {
   this.cancelTimer(key);const running=this.flights.get(key);if(running)return running;
   if(this.state.errors[key])return Promise.resolve(false);

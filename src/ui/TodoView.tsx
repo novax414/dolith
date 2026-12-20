@@ -1,3 +1,6 @@
+import type { RenderMarkdown } from './MarkdownPreview';
+import { NOTE_SCOPE } from '../domain/task';
+import { MarkdownView } from 'obsidian';
 import { PLUGIN_NAME } from '../branding';
 import { allowsVault } from '../vaultAccess';
 import { taskFormControls } from './taskFormControls';
@@ -6,6 +9,10 @@ import { DetailEditor } from '../application/DetailEditor';
 import { DraftRecovery, isEditorId } from '../application/DraftRecovery';
 import { isDetailDirty } from '../application/detailSession';
 import { NativeActions } from './NativeActions';
+import { ListActions } from './ListActions';
+import type { SmartListChanged } from './ListActions';
+import { smartListKey } from '../domain/listNavigation';
+import { savedSmartListForScope, VIEW_PREFERENCES_KEY } from '../storage/savedSmartLists';
 import { EMPTY_SESSION, readDetailSession } from '../application/detailSession';
 import { confirmDiscard } from './confirmDiscard';
 import { Component, MarkdownRenderer } from 'obsidian';
@@ -18,7 +25,6 @@ import { readWeekStart } from './calendarPreferences';
 import { flattenMarkdownPreview } from './inlineMarkdown';
 import { TodoApp } from './TodoApp';
 import { readViewPreferences, taskViewPreference } from './viewPreferences';
-const VIEW_PREFERENCES_KEY = 'obsidian-todo.view-preferences.v1';
 const DETAIL_WIDTH_KEY = 'obsidian-todo.detail-width.v1';
 function selectedTask({ details, selectedDetail }: ReturnType<DetailEditor['snapshot']>['session']) {
  return details[selectedDetail]?.document.task;
@@ -26,9 +32,28 @@ function selectedTask({ details, selectedDetail }: ReturnType<DetailEditor['snap
 // Preserve workspace leaves created before the Dolith rename.
 export const VIEW_TYPE = 'obsidian-todo';
 export class TodoView extends ItemView {
+ private watchNote = (change: (scope: string) => void) => {
+  const workspace = this.app.workspace;
+  const follow = () => {
+   const view = workspace.getActiveViewOfType(MarkdownView);
+   if (view?.file && view.containerEl.win === this.contentEl.win) change(NOTE_SCOPE + view.file.path);
+  };
+  const file = workspace.on('file-open', follow);
+  const leaf = workspace.on('active-leaf-change', follow);
+  follow();
+  return () => { workspace.offref(file); workspace.offref(leaf); };
+ };
+ private followRoute = (scope: string) => {
+  if (scope !== this.route && this.route.startsWith(NOTE_SCOPE)) this.navigate(scope);
+ };
  private stopMenus?: () => void;
 	private root?: Root;
  private actions = new NativeActions(this.app, this.store);
+ private listActions = new ListActions(this.app, this.store, (source, next) => {
+  if (this.onSharedSmartChanged) this.onSharedSmartChanged(source, next);
+  else if (source !== next && this.route === smartListKey(source)) this.retargetRoute(next ? smartListKey(next) : 'all');
+  else this.render();
+ });
  private session = EMPTY_SESSION;
  private sessionEpoch = 0;
  private editor?: DetailEditor; private editorId:string=crypto.randomUUID(); private releaseEditor?:()=>void;
@@ -36,7 +61,7 @@ export class TodoView extends ItemView {
 		route: string;
 	constructor(leaf: WorkspaceLeaf, app: App, private store: TaskStore, private recovery: DraftRecovery,
 		private showNavigation: (win: Window) => Promise<void>, private changed: (scope: string) => void,
-  initialRoute = 'all', private suggestDates: () => boolean = () => true) { super(leaf); this.route = initialRoute; }
+  initialRoute = 'all', private suggestDates: () => boolean = () => true, private onSharedSmartChanged?: SmartListChanged) { super(leaf); this.route = initialRoute; }
 	getState(): Record<string, unknown> {
   const task = selectedTask(this.editor?.snapshot().session ?? this.session);
   return { scope: this.route, selectedTask: task && { id: task.id, path: task.path }, editorId: this.editorId };
@@ -58,7 +83,7 @@ export class TodoView extends ItemView {
  async setState(state:unknown,result:ViewStateResult):Promise<void> {
   if(state&&typeof state==='object'&&'scope'in state&&typeof state.scope==='string')this.route=state.scope;
   if(state&&typeof state==='object'&&('detailSession'in state || 'editorId'in state)){
-   await this.editor?.flushAll();const pending=Object.fromEntries(Object.entries(this.editor?.snapshot().session.details||{}).filter(([,draft])=>isDetailDirty(draft)));
+   this.editor?.cancelSelectionWork(); await this.editor?.flushAll();const pending=Object.fromEntries(Object.entries(this.editor?.snapshot().session.details||{}).filter(([,draft])=>isDetailDirty(draft)));
    this.editor?.dispose();this.releaseEditor?.();this.releaseEditor=undefined;
    this.session='detailSession'in state ? readDetailSession(state.detailSession) : EMPTY_SESSION;
    this.session={...this.session,details:{...this.session.details,...pending}};
@@ -72,13 +97,14 @@ export class TodoView extends ItemView {
   if (!value || typeof value !== 'object' || !('id' in value) || !('path' in value) ||
       typeof value.id !== 'string' || typeof value.path !== 'string') return;
   try {
-   const { tasks } = await this.store.snapshot();
-   const matches = tasks.filter(task => task.id === value.id);
-   const selected = matches.find(task => task.path === value.path) ?? (matches.length === 1 ? matches[0] : undefined);
-   if (selected) await this.editor?.open(selected);
+   await this.editor?.restoreSelection(async () => {
+    const { tasks } = await this.store.snapshot();
+    const matches = tasks.filter(task => task.id === value.id);
+    return matches.find(task => task.path === value.path) ?? (matches.length === 1 ? matches[0] : undefined);
+   });
   } catch { /* A deleted or conflicting note must not prevent the task manager opening. */ }
  }
- async recoverLocalEdits():Promise<void>{await this.editor?.flushAll();this.session=this.editor?.snapshot().session||this.session;this.editor?.dispose();this.startEditor();this.sessionEpoch++;this.render();}
+ async recoverLocalEdits():Promise<void>{this.editor?.cancelSelectionWork();await this.editor?.flushAll();this.session=this.editor?.snapshot().session||this.session;this.editor?.dispose();this.startEditor();this.sessionEpoch++;this.render();}
 
  async openEmbeddedTask(scope: string, task: Task): Promise<void> {
   if (!this.editor) throw Error('Could not open the task editor.');
@@ -99,23 +125,10 @@ export class TodoView extends ItemView {
   void this.app.workspace.requestSaveLayout();
  }
 	refreshCalendarPreferences(): void { this.render(); }
-	private render(): void {
-		if (!this.root || !this.editor) return;
-		const canUseVault = allowsVault(this.app.vault.getName());
-        const initialDetailWidth: unknown = canUseVault ? this.app.loadLocalStorage(DETAIL_WIDTH_KEY) : undefined;
-        const initialViewPreferences: unknown = canUseVault ? this.app.loadLocalStorage(VIEW_PREFERENCES_KEY) : undefined;
-		this.root.render(<TodoApp weekStart={readWeekStart(this.app)} initialDetailWidth={initialDetailWidth} initialViewPreferences={initialViewPreferences}
-         saveViewPreference={canUseVault ? (key, scope, change) => {
-          const stored = readViewPreferences(this.app.loadLocalStorage(VIEW_PREFERENCES_KEY));
-          const next = { ...taskViewPreference(stored, key, scope), ...change };
-          stored.set(key, next);
-          this.app.saveLocalStorage(VIEW_PREFERENCES_KEY, Object.fromEntries(stored));
-          return next;
-         } : undefined}
-         saveDetailWidth={width => { if (canUseVault) this.app.saveLocalStorage(DETAIL_WIDTH_KEY, width); }}
-         {...taskFormControls(this.app, this.store, this.suggestDates)} showDrafts={(event, drafts) => this.actions.drafts(event, drafts)} showTaskMenu={(event, task, handlers) => this.actions.task(event, task, handlers)} showListMenu={(event, list) => this.actions.list(event, list)} navigationRevision={this.navigationRevision} key={this.sessionEpoch} editor={this.editor} confirmDiscard={callback => confirmDiscard(this.app, callback)} renderMarkdown={(text, element, path, mode) => {
+ refreshManagedLists(): void { this.render(); }
+	private readonly renderMarkdown: RenderMarkdown = (text, element, path, mode) => {
  const component = new Component(); component.load(); let active = true;
- const target = element.ownerDocument.createElement('div');
+ const target = element.ownerDocument.adoptNode(createDiv());
  void MarkdownRenderer.render(this.app, text, target, path, component).then(() => {
  if (!active) return;
  if (mode === 'inline') {
@@ -135,7 +148,23 @@ export class TodoView extends ItemView {
  element.replaceChildren(target);
  }).catch(() => { if (active && mode !== 'inline') element.textContent = text; });
  return () => { active = false; component.unload(); element.replaceChildren(); };
- }} scope={this.route} showNavigation={() => { void this.showNavigation(this.contentEl.win); }} store={this.store} openNote={path => {
+ };
+
+	private render(): void {
+		if (!this.root || !this.editor) return;
+		const canUseVault = allowsVault(this.app.vault.getName());
+        const initialDetailWidth: unknown = canUseVault ? this.app.loadLocalStorage(DETAIL_WIDTH_KEY) : undefined;
+        const initialViewPreferences: unknown = canUseVault ? this.app.loadLocalStorage(VIEW_PREFERENCES_KEY) : undefined;
+		this.root.render(<TodoApp watchNote={canUseVault ? this.watchNote : undefined} followRoute={this.followRoute} weekStart={readWeekStart(this.app)} initialDetailWidth={initialDetailWidth} initialViewPreferences={initialViewPreferences}
+         saveViewPreference={canUseVault ? (key, scope, change) => {
+          const stored = readViewPreferences(this.app.loadLocalStorage(VIEW_PREFERENCES_KEY));
+          const next = { ...taskViewPreference(stored, key, scope), ...change };
+          stored.set(key, next);
+          this.app.saveLocalStorage(VIEW_PREFERENCES_KEY, Object.fromEntries(stored));
+          return next;
+         } : undefined}
+         saveDetailWidth={width => { if (canUseVault) this.app.saveLocalStorage(DETAIL_WIDTH_KEY, width); }}
+         {...taskFormControls(this.app, this.store, this.suggestDates)} showDrafts={(event, drafts) => this.actions.drafts(event, drafts)} showTaskMenu={(event, task, handlers) => this.actions.task(event, task, handlers)} managedSmartList={canUseVault ? savedSmartListForScope(this.app, this.route) : undefined} showListMenu={(event, target) => this.listActions.show(event, target)} navigationRevision={this.navigationRevision} key={this.sessionEpoch} editor={this.editor} confirmDiscard={callback => confirmDiscard(this.app, callback)} renderMarkdown={this.renderMarkdown} scope={this.route} showNavigation={() => { void this.showNavigation(this.contentEl.win); }} store={this.store} openNote={path => {
 			const file = this.app.vault.getAbstractFileByPath(path);
 			if (!(file instanceof TFile)) { new Notice('The note no longer exists.'); return; }
 			void this.app.workspace.getLeaf('tab').openFile(file).catch((error: unknown) => { new Notice(String(error)); });
@@ -152,5 +181,5 @@ export class TodoView extends ItemView {
 		this.render();
 		return Promise.resolve();
 	}
-	async onClose(): Promise<void> { try{await this.editor?.flushAll();}finally{this.stopMenus?.();this.root?.unmount();this.editor?.dispose();this.releaseEditor?.();} }
+	async onClose(): Promise<void> { this.editor?.cancelSelectionWork();try{await this.editor?.flushAll();}finally{this.stopMenus?.();this.root?.unmount();this.editor?.dispose();this.releaseEditor?.();} }
 }

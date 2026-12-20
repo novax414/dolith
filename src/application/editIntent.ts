@@ -1,5 +1,5 @@
 import type { TaskDocument, TaskEdit } from '../domain/taskDocument';
-const fields = ['title', 'body', 'due', 'important', 'repeatRule', 'lists', 'related'] as const;
+const fields = ['title', 'body', 'todoPlanned', 'due', 'important', 'repeatRule', 'lists', 'related'] as const;
 const differs = (a: TaskEdit, b: TaskEdit, field: typeof fields[number]): boolean =>
  JSON.stringify(a[field]) !== JSON.stringify(b[field]);
 
@@ -9,8 +9,8 @@ export function hasOverlappingEdits(base: TaskEdit, local: TaskEdit, latest: Tas
 }
 
 export function documentEdit(document: TaskDocument): TaskEdit {
- const {title,due,important,repeatRule,lists,related}=document.task;
- return {title,body:document.body,due,important,repeatRule,lists:[...lists],related:[...related]};
+ const {title,due,todoPlanned,important,repeatRule,lists,related}=document.task;
+ return {title,body:document.body,due,todoPlanned,important,repeatRule,lists:[...lists],related:[...related]};
 }
 /** Rebase only newer local intent onto our exact write acknowledgement. */
 export function rebaseEdit(before: TaskEdit, current: TaskEdit, saved: TaskDocument): TaskEdit {

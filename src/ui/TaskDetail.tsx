@@ -12,6 +12,7 @@ import { NamedButton } from './NamedButton';
 import type { DateActions } from './DateField';
 import { ImportantButton } from './ImportantButton';
 import { useId, useRef, useState } from 'react';
+import type { Ref } from 'react';
 import { useAutoGrow } from './useAutoGrow';
 import { DateField } from './DateField';
 import { MarkdownBodyField } from './MarkdownBodyField';
@@ -23,9 +24,9 @@ import type { PickSelection } from './SelectionPicker';
 import type { DetailDraft } from '../application/detailSession';
 const createdDate = new Intl.DateTimeFormat(DATE_LOCALE, { dateStyle: 'medium' });
 
-export function TaskDetail({ changeStatus, draft, snapshot, saving, change, flush, commitTitle, back, openNote, pickSelection, renderMarkdown, actions, dateActions, pickRepeat, pending, failure, retry, discardEdits }: {
+export function TaskDetail({ changeStatus, draft, snapshot, saving, change, flush, commitTitle, back, openNote, pickSelection, renderMarkdown, actions, dateActions, pickRepeat, pending, failure, retry, discardEdits, backRef }: {
  changeStatus: (value: TaskStatus) => void;
- pending: boolean; failure?: string; retry: () => void; discardEdits: () => void;
+ pending: boolean; failure?: string; retry: () => void; discardEdits: () => void; backRef?: Ref<HTMLButtonElement>;
  dateActions: DateActions; pickRepeat: PickRepeat;
  actions: (event: MouseEvent) => void;
  renderMarkdown: RenderMarkdown; draft: DetailDraft; snapshot: Snapshot; saving: boolean;
@@ -42,8 +43,8 @@ export function TaskDetail({ changeStatus, draft, snapshot, saving, change, flus
  const ambiguous = (path: string, field: 'lists' | 'related') => edit[field].some(other => other !== path && name(other) === name(path));
  const name = (path: string) => snapshot.lists.find(item => item.path === path)?.title || snapshot.notes.find(item => item.path === path)?.title || path;
 
- return <form className="todo-editor todo-detail" data-created={!!document.task.createdAt || undefined} aria-labelledby={labelId} onSubmit={event => { event.preventDefault(); flush(); }} onBlur={flush}>
-  <span id={labelId} className="todo-visually-hidden">Task details</span><header className="todo-detail-toolbar"><button type="button" className="todo-quiet-button" disabled={saving} onClick={back}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>Tasks</button><div className="todo-actions"><ImportantButton value={edit.important ?? document.task.important ?? false} disabled={saving} label="Important task" toggle={() => change(current=>({important:!(current.important ?? document.task.important ?? false)}),true)} />
+ return <form className="todo-editor todo-detail" data-has-created={!!document.task.createdAt} aria-labelledby={labelId} onSubmit={event => { event.preventDefault(); flush(); }} onBlur={flush}>
+  <span id={labelId} className="todo-visually-hidden">Task details</span><header className="todo-detail-toolbar"><button type="button" ref={backRef} className="todo-quiet-button" disabled={saving} onClick={back}><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>Tasks</button><div className="todo-actions"><ImportantButton value={edit.important ?? document.task.important ?? false} disabled={saving} label="Important task" toggle={() => change(current=>({important:!(current.important ?? document.task.important ?? false)}),true)} />
    <NamedButton type="button" className="todo-icon-button" label="Task actions" disabled={saving} onClick={event => actions(event.nativeEvent)}><Icon name="more"/></NamedButton>
   </div></header>
   <label className="todo-title-label"><span className="todo-visually-hidden">Task name</span><textarea ref={titleInput} rows={1} className="todo-detail-title" value={edit.title} aria-required="true" maxLength={180} disabled={saving} placeholder="Task name"
@@ -74,6 +75,7 @@ export function TaskDetail({ changeStatus, draft, snapshot, saving, change, flus
    }} />
    </div>
    {dateError && <p role="alert">{dateError}</p>}
+   <div className="todo-property-row"><span className="todo-property-label">Planned for</span><DateField field="Planned for" actions={dateActions} value={edit.todoPlanned} disabled={saving} change={date => patch({ todoPlanned: date || undefined })} /></div>
    <RepeatField pickRepeat={pickRepeat} rule={edit.repeatRule ?? undefined} due={edit.due} history={document.task.occurrences ?? []} disabled={saving} apply={(repeatRule, due) => { setDateError(''); patch({ repeatRule, due }); }} />
    {(['lists', 'related'] as const).map(field => <div className="todo-property-row" key={field}><span className="todo-property-label">{field === 'lists' ? 'Lists' : 'Notes'}</span><div className="todo-selections">
     {edit[field].map((path, index) => <span className="todo-selection" key={path + index}><button type="button" className="todo-selection-name" onClick={() => openNote(path)}>{name(path)}{ambiguous(path, field) && <small className="todo-selection-path">{path}</small>}</button><span className="todo-visually-hidden" id={labelId + field + index}>{(field === 'lists' ? 'Remove from list ' : 'Unlink note ') + name(path) + (ambiguous(path, field) ? ' (' + path + ')' : '')}</span><button type="button" className="todo-selection-remove" disabled={saving} aria-labelledby={labelId + field + index} onClick={() => change(current=>({[field]:current[field].filter((item,itemIndex)=>!(itemIndex===index&&item===path))}),true)}><span aria-hidden="true"><Icon name="close" size={14}/></span></button></span>)}

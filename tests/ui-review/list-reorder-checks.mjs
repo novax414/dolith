@@ -21,9 +21,11 @@ export async function listReorderChecks(page, touch) {
   }
   await page.evaluate(({selector,type,x,y})=>{
    const target=document.querySelector(selector)?.firstElementChild?.firstElementChild;
-   const point=new Touch({identifier:0,target,clientX:x,clientY:y??0});
+   const point={identifier:0,target,clientX:x,clientY:y??0};
    const end=type==='touchEnd'||type==='touchCancel';
-   target.dispatchEvent(new TouchEvent(type.toLowerCase(),{changedTouches:[point],touches:end?[]:[point],bubbles:true,cancelable:true}));
+   const event=new TouchEvent(type.toLowerCase(),{bubbles:true,cancelable:true});
+   Object.defineProperties(event,{changedTouches:{value:[point]},touches:{value:end?[]:[point]}});
+   target.dispatchEvent(event);
   }, {selector:container,type,x,y:y??dropY});
  };
  try {

@@ -10,6 +10,7 @@ export interface SelectionRequest {
  choices: (NoteChoice & ListAppearance)[];
  listIcons?: boolean;
  single?: boolean;
+ requireSelection?: boolean;
  selected: string[];
  apply: (paths: string[]) => void | Promise<boolean>;
 }
@@ -39,7 +40,7 @@ export function SelectionPicker({ request, onApplied, paths }: {
  const results = useRef<HTMLDivElement>(null);
  const checked = new Set(selected);
  const apply = async (paths: string[]) => {
-  if (submitting.current) return;
+  if (submitting.current || (request.requireSelection && !paths.length)) return;
   submitting.current = true;
   setPending(true);
   setError('');
@@ -70,7 +71,8 @@ export function SelectionPicker({ request, onApplied, paths }: {
   <input id={id} autoFocus={!Platform.isMobile} type="search" placeholder="Search..." disabled={pending}
    onKeyDown={event => {
     if (event.key === 'Enter' && (!request.single || event.nativeEvent.isComposing)) event.preventDefault();
-    if (event.key === 'ArrowDown' && request.single) {
+    if (event.key === 'ArrowDown' && request.single && !event.nativeEvent.isComposing &&
+        !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
      event.preventDefault();
      event.currentTarget.form?.querySelector<HTMLButtonElement>('.todo-picker-option')?.focus();
     }
@@ -80,7 +82,8 @@ export function SelectionPicker({ request, onApplied, paths }: {
     if (results.current) results.current.scrollTop = 0;
    }} />
   <div ref={results} className="todo-picker-options" onKeyDown={event => {
-   if (!request.single || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp')) return;
+   if (!request.single || (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') || event.nativeEvent.isComposing ||
+       event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
    const options = Array.from(event.currentTarget.querySelectorAll<HTMLButtonElement>('.todo-picker-option'));
    const index = options.findIndex(option => option === event.target);
    if (index < 0) return;
@@ -106,7 +109,7 @@ export function SelectionPicker({ request, onApplied, paths }: {
   </div>
   {error && <p className="todo-picker-error" role="alert">{error}</p>}
   {!request.single && <div className="todo-dialog-actions">
-   <button type="submit" className="mod-cta" disabled={pending}>{pending ? 'Saving…' : 'Apply'}</button>
+   <button type="submit" className="mod-cta" disabled={pending || (request.requireSelection && !selected.length)}>{pending ? 'Saving…' : 'Apply'}</button>
   </div>}
  </form>;
 }

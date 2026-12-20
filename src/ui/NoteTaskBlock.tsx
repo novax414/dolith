@@ -1,3 +1,7 @@
+import { savedAppearances, savedFilters } from '../storage/savedSmartLists';
+import { DEFAULT_LIST_ICON } from './ListAppearancePicker';
+import { parseSmartList } from '../domain/smartList';
+import type { BlockKind } from '../domain/noteTaskBlock';
 import { MarkdownRenderChild, Notice, setIcon, TFile } from 'obsidian';
 import type { App, Editor } from 'obsidian';
 import { createRoot } from 'react-dom/client';
@@ -6,7 +10,7 @@ import type { TasksBase } from '../domain/noteTaskContext';
 import { DAY_SCOPE } from '../domain/task';
 import type { Task, TaskStore } from '../domain/task';
 import { DATE_LOCALE } from './dateLocale';
-import { generatedBlockRange, noteTaskScope, taskListBlock } from '../domain/noteTaskBlock';
+import { embedSmartList, generatedBlockRange, hasEquivalentSmartEmbed, noteTaskScope, taskListBlock } from '../domain/noteTaskBlock';
 import { EmbeddedTaskList } from './EmbeddedTaskList';
 import { completeNoteTask } from '../application/completeNoteTask';
 import type { TaskEditor } from '../application/completeNoteTask';
@@ -14,15 +18,16 @@ import { NativeActions } from './NativeActions';
 import { taskFormControls } from './taskFormControls';
 import { registerTouchMenus } from './touchMenus';
 import { PluginModal } from './PluginModal';
+import { nameControl } from './nameControl';
 
-export function scopeForNote(app: App, kind: TasksBase, file: TFile): string | undefined {
+export function scopeForNote(app: App, kind: BlockKind, file: TFile): string | undefined {
  if (app.vault.getAbstractFileByPath(file.path) !== file) return;
  const property: unknown = app.metadataCache.getFileCache(file)?.frontmatter?.todoDay;
  return noteTaskScope(kind, file.path, file.basename, property);
 }
 
 export class NoteTaskBlock extends MarkdownRenderChild {
- constructor(element: HTMLElement, private kind: TasksBase, private file: TFile, private app: App,
+ constructor(element: HTMLElement, private kind: BlockKind, private file: TFile, private app: App,
   private store: TaskStore, private openTasks: (scope: string, task?: Task) => Promise<void>,
   private editors: () => (TaskEditor & { removeTask(task: Task): void })[], private suggestDates?: () => boolean) {
   super(element);
@@ -35,7 +40,7 @@ export class NoteTaskBlock extends MarkdownRenderChild {
   this.register(() => root.unmount());
   this.register(registerTouchMenus(this.containerEl));
   this.register(() => closeMenu?.());
-  root.render(<EmbeddedTaskList kind={this.kind} store={this.store}
+  root.render(<EmbeddedTaskList kind={typeof this.kind === 'string' ? this.kind : 'smart'} store={this.store}
    getScope={() => scopeForNote(this.app, this.kind, this.file)} open={this.openTasks}
    controls={taskFormControls(this.app, this.store, this.suggestDates)}
    showTaskMenu={(event, task, handlers) => { closeMenu = actions.task(event, task, handlers); }}
@@ -57,7 +62,7 @@ function earlierTable(source: string, kind: TasksBase) {
 const noteDate = new Intl.DateTimeFormat(DATE_LOCALE, { dateStyle: 'medium' });
 
 export class InsertTaskListModal extends PluginModal {
- constructor(app: App, private note: TFile, private noteEditor: Editor, private isCurrentEditor: () => boolean) {
+ constructor(app: App, private note: TFile, private noteEditor: Editor, private isCurrentEditor: () => boolean, private store: TaskStore) {
   super(app);
  }
 
@@ -82,14 +87,46 @@ export class InsertTaskListModal extends PluginModal {
    insert.onclick = () => this.apply(kind, false);
    if (!existing && earlierTable(source, kind)) {
     const replace = row.createEl('button', { text: 'Replace task table', cls: 'todo-quiet-button todo-insert-replace', attr: {
-     type: 'button', 'aria-label': 'Replace task table: ' + title,
+     type: 'button',
     } });
+    nameControl(replace, 'Replace task table: ' + title);
     replace.onclick = () => this.apply(kind, true);
    }
   }
+  const definitions = savedFilters(this.app);
+  const appearances = savedAppearances(this.app);
+  const storedLists = definitions.length ? this.store.snapshot() : undefined;
+  for (const definition of definitions) {
+   const button = this.contentEl.createEl('button', { cls: 'todo-insert-option', attr: { type: 'button' } });
+   const appearance = appearances.get(definition);
+   const icon = button.createSpan({ cls: 'todo-insert-icon todo-list-marker', attr: { 'aria-hidden': 'true' } });
+   if (appearance?.color) icon.dataset.color = appearance.color;
+   setIcon(icon, appearance?.icon ?? DEFAULT_LIST_ICON);
+   if (!icon.hasChildNodes() && appearance?.icon) setIcon(icon, DEFAULT_LIST_ICON);
+   button.createSpan({ text: parseSmartList(definition)!.name });
+   button.disabled = true;
+   void storedLists?.then(({ lists }) => {
+    const initial = embedSmartList(definition, lists);
+    if (!initial || !button.isConnected) return;
+    button.disabled = hasEquivalentSmartEmbed(this.noteEditor.getValue(), initial);
+    button.onclick = () => {
+     button.disabled = true;
+     void this.store.snapshot().then(fresh => {
+      if (!button.isConnected) return;
+      const confirmed = embedSmartList(definition, fresh.lists);
+      if (confirmed !== initial) {
+       new Notice('This list changed. Reopen the insertion dialog.');
+       this.close();
+       return;
+      }
+      this.apply({ source: confirmed }, false);
+     }).catch(() => { if (button.isConnected) { new Notice('Could not verify the list. Try again.'); button.disabled = false; } });
+    };
+   }).catch(() => { if (button.isConnected) button.title = 'Could not verify this list.'; });
+  }
  }
 
- private apply(kind: TasksBase, replace: boolean): void {
+ private apply(kind: BlockKind, replace: boolean): void {
   if (!this.isCurrentEditor() || !scopeForNote(this.app, 'related', this.note)) {
    new Notice('The original note is no longer open in this editor.');
    this.close();
@@ -98,9 +135,9 @@ export class InsertTaskListModal extends PluginModal {
   const editor = this.noteEditor;
   const source = editor.getValue();
   const block = taskListBlock(kind);
-  if (generatedBlockRange(source, block)) { this.close(); return; }
+  if (typeof kind === 'string' ? generatedBlockRange(source, block) : hasEquivalentSmartEmbed(source, kind.source)) { this.close(); return; }
   if (replace) {
-   const range = earlierTable(source, kind);
+   const range = typeof kind === 'string' && earlierTable(source, kind);
    if (!range) { new Notice('The task table changed. Reopen the insertion dialog.'); return; }
    editor.replaceRange(block, editor.offsetToPos(range.start), editor.offsetToPos(range.end));
   } else {

@@ -1,4 +1,45 @@
-import { generatedBlockRange, noteTaskDefaults, noteTaskScope, taskListBlock, taskListKind } from '../src/domain/noteTaskBlock.ts';
+import { embedSmartList, generatedBlockRange, hasEquivalentSmartEmbed, noteTaskDefaults, noteTaskScope, resolveEmbeddedSmartScope, taskListBlock, taskListKind } from '../src/domain/noteTaskBlock.ts';
+
+void it('keeps copied embedded filters out of the saved Smart List route namespace', () => {
+ const source = 'name: Work\nstatus: in-progress';
+ const saved = 'smart:' + source;
+ const embedded = noteTaskScope(taskListKind(source)!, 'Project.md', 'Project', undefined)!;
+ assert.notEqual(embedded, saved);
+ assert.equal(embedded.startsWith('smart:'), false);
+ assert.equal(resolveEmbeddedSmartScope(embedded, []).scope, saved);
+ assert.equal(resolveEmbeddedSmartScope(saved, []).scope, saved);
+ assert.deepEqual(resolveEmbeddedSmartScope(embedded, []).filter, resolveEmbeddedSmartScope(saved, []).filter);
+});
+
+void it('new embedded Smart Lists resolve a unique stable List after rename, never a reused path', () => {
+ const source = 'name: Work\nlist: Old.md\ndue: today';
+ const lists = [{ id: 'list-1', title: 'Work', path: 'Old.md' }];
+ const stable = embedSmartList(source, lists)!;
+ assert.equal(stable, source + '\nlistid: list-1');
+ const renamed = [{ ...lists[0]!, path: 'New.md' }, { id: 'list-2', title: 'Replacement', path: 'Old.md' }];
+ const scope = noteTaskScope(taskListKind(stable)!, 'Project.md', 'Project', undefined)!;
+ const resolved = resolveEmbeddedSmartScope(scope, renamed);
+ assert.equal(resolved.filter?.list, 'New.md');
+ assert.equal(resolved.missing, false);
+ assert.equal(resolveEmbeddedSmartScope(scope, [renamed[1]!]).missing, true);
+ assert.equal(resolveEmbeddedSmartScope(scope, [...renamed, { ...renamed[0]!, path: 'Copy.md' }]).missing, true);
+ assert.equal(resolveEmbeddedSmartScope('smart:' + source, renamed).filter?.list, 'Old.md');
+ assert.equal(embedSmartList(source, []), undefined);
+ assert.equal(taskListKind(stable + '\nlistid: duplicate'), undefined);
+});
+
+void it('semantic dedupe compares stable ID and copied rules, not old List path or rule order', () => {
+ const reference = 'name: Work\nlist: New.md\ndue: today\nlistid: list-1';
+ const prior = 'listid: list-1\ndue: today\nname: Work\nlist: Old.md';
+ const block = taskListBlock({ source: prior });
+ const markdown = ('---\ntitle: Note\n---\n\n' + block + '\n').replaceAll('\n', '\r\n');
+ assert.equal(hasEquivalentSmartEmbed(markdown, reference), true);
+ assert.equal(hasEquivalentSmartEmbed(markdown, reference.replace('due: today', 'due: future')), false);
+ assert.equal(hasEquivalentSmartEmbed(markdown, reference.replace('list-1', 'list-2')), false);
+ assert.equal(hasEquivalentSmartEmbed('~~~markdown\n' + block + '\n~~~\n', reference), false);
+ assert.equal(hasEquivalentSmartEmbed('---\n' + block + '\n---\n', reference), false);
+ assert.equal(hasEquivalentSmartEmbed(taskListBlock({ source: reference.split('\n').slice(0, -1).join('\n') }), reference), false);
+});
 import { parseEnglishPhrase, suggestEnglishDate } from '../src/domain/englishCapture.ts';
 import { suggestCaptureDate } from '../src/domain/captureDate.ts';
 import { boardGroups, planningTasks } from '../src/domain/planningViews.ts';
@@ -177,13 +218,25 @@ void it('keeps calendar grids and week boundaries aligned for Monday and Sunday 
  assert.equal(afterDst.getHours(), 12);
 });
 
+void it('fits the planner month without changing the six-week date picker', async () => {
+ const { monthDays } = await import('../src/domain/calendarWeek.ts');
+ const feb = new Date(2027, 1, 1, 12);
+ assert.equal(monthDays(feb, 1, true).length, 28);
+ assert.equal(monthDays(feb, 0, true).length, 35);
+ assert.equal(monthDays(new Date(2026, 10, 1, 12), 1, true).length, 42);
+ const dec = monthDays(new Date(2026, 11, 1, 12), 1, true);
+ assert.equal(dec.length, 35);
+ assert.deepEqual(dec.slice(-4).map(day => [day.getMonth(), day.getDate()]), [[11,31],[0,1],[0,2],[0,3]]);
+ assert.equal(monthDays(feb, 1).length, 42);
+});
+
 void it('restores supported display settings and ignores invalid stored values', () => {
  const base = { layout: 'list', order: 'manual', direction: 'asc', showCompleted: true, manualOrder: ['id:one'] };
  const saved = readViewPreferences({
-  'scope:today': { ...base, overdueRange: 30, descriptionPreview: true, calendarPeriod: 'month' },
-  'list:one': { ...base, overdueRange: '7', descriptionPreview: 1, calendarPeriod: 'year' },
+  'scope:today': { ...base, overdueRange: 30, hideMetadata: true, descriptionPreview: true, calendarPeriod: 'month' },
+  'list:one': { ...base, overdueRange: '7', hideMetadata: 'true', descriptionPreview: 1, calendarPeriod: 'year' },
  });
- assert.deepEqual(saved.get('scope:today'), { ...base, overdueRange: 30, descriptionPreview: true, calendarPeriod: 'month' });
+ assert.deepEqual(saved.get('scope:today'), { ...base, overdueRange: 30, hideMetadata: true, descriptionPreview: true, calendarPeriod: 'month' });
  assert.deepEqual(saved.get('list:one'), base);
 });
 
@@ -250,6 +303,7 @@ void it('parses date and repeat phrases with the English workflow and leaves tim
  assert.equal(cs('Zavolat příští týden')?.due,'2026-11-23');
  assert.equal(cs('Úklid každých 14 dní')?.rule?.interval,14);
  assert.equal(cs('Zavolat zítra v 9:15'),undefined);
+ assert.equal(cs('Zavolat zítra v 25:15'),undefined);
 });
 
 void it('recognizes Czech and English time expressions without altering the remainder of the title', () => {

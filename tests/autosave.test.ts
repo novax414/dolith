@@ -49,6 +49,25 @@ void it('device-local recovery preserves distinct leaf versions, skips active le
  const recovered=recovery.recover(three,EMPTY_SESSION);assert.equal(Object.values(recovered.details).length,1);assert.equal(Object.values(recovered.details)[0]!.edit.body,'Leaf two');release();const both=recovery.recover(three,recovered);assert.equal(Object.values(both.details).length,2);assert.deepEqual(new Set(Object.values(both.details).map(draft=>draft.edit.body)),new Set(['Leaf one','Leaf two']));
  recovery.save(three,EMPTY_SESSION);assert.equal(Object.keys(new DraftRecovery(data,()=>{}).recover(three,EMPTY_SESSION).details).length,0);
 });
+void it('an orphaned draft can be claimed by only one live editor and cannot overwrite a recovery key',async()=>{
+ const x=setup();await x.editor.open(x.document.task);const key=x.editor.key(x.document.task)!;
+ const recovery=new DraftRecovery(undefined,()=>{});
+ x.editor.change(key,{body:'Orphaned work'});recovery.save(one,x.editor.snapshot().session);
+ const release=recovery.register(two),releaseOther=recovery.register(three);
+ const original=x.editor.snapshot().session.details[key]!;
+ const collision=key+'\nrecovery-'+one;
+ const draft={...original,edit:{...original.edit,body:'Existing recovery work'}};
+ const own={...original,edit:{...original.edit,body:'Current work'}};
+ const merged=recovery.recover(two,{details:{[key]:own,[collision]:draft},selectedDetail:key});
+ assert.equal(merged.details[collision]?.edit.body,'Existing recovery work');
+ assert.equal(merged.details[collision+'-2']?.edit.body,'Orphaned work');
+ assert.equal(Object.keys(recovery.recover(three,EMPTY_SESSION).details).length,0);
+ assert.equal(recovery.hasOrphanedEdits(),false);
+ release();
+ assert.equal(recovery.recover(three,EMPTY_SESSION).details[key]?.edit.body,'Orphaned work');
+ releaseOther();
+});
+
 void it('recovery validates input and leaves its prior durable version intact on storage failure',async()=>{
  let data:unknown,fail=false;const recovery=new DraftRecovery({version:1,sessions:{bad:{details:{bad:{}},selectedDetail:'bad'}}},value=>{if(fail)throw Error('disk full');data=structuredClone(value);});const x=setup();await x.editor.open(x.document.task);const key=x.editor.key(x.document.task)!;x.editor.change(key,{body:'Durable'});recovery.save(one,x.editor.snapshot().session);fail=true;x.editor.change(key,{body:'Newer'});assert.throws(()=>recovery.save(one,x.editor.snapshot().session));const restored=new DraftRecovery(data,()=>{}).recover(one,EMPTY_SESSION);assert.equal(restored.details[key]!.edit.body,'Durable');
 });
@@ -119,4 +138,53 @@ void it('retargets an open draft only when the task ID has one new path', async 
  assert.equal(x.editor.key(moved), key);
  assert.equal(x.editor.snapshot().session.details[key]!.edit.body, 'Draft before move');
  assert.equal(x.persisted.at(-1)!.details[key]!.document.task.path, 'Moved.md');
+});
+
+void it('restoring the same editor retains newer in-memory edits after a journal failure', async () => {
+ let fail = false;
+ const recovery = new DraftRecovery(undefined, () => { if (fail) throw Error('quota'); });
+ const x = setup();
+ await x.editor.open(x.document.task);
+ const key = x.editor.key(x.document.task)!;
+ x.editor.change(key, { body: 'Durable old text' });
+ recovery.save(one, x.editor.snapshot().session);
+ x.editor.change(key, { body: 'Newer live text' });
+ const session = x.editor.snapshot().session;
+ fail = true;
+ assert.throws(() => recovery.save(one, session), /quota/);
+ const restored = recovery.recover(one, session);
+ assert.equal(restored.details[key]!.edit.body, 'Newer live text');
+ assert.equal(Object.keys(restored.details).length, 1);
+});
+
+void it('same-editor journal and live drafts with different baselines stay separate', async () => {
+ const recovery = new DraftRecovery(undefined, () => {});
+ const x = setup();
+ await x.editor.open(x.document.task);
+ const key = x.editor.key(x.document.task)!;
+ x.editor.change(key, { body: 'Unresolved durable text' });
+ recovery.save(one, x.editor.snapshot().session);
+ const dirty = x.editor.snapshot().session.details[key]!;
+ const current = { ...dirty, document: { ...dirty.document, source: 'other-base' }, edit: { ...dirty.edit, body: 'Live text' } };
+ const restored = recovery.recover(one, { details: { [key]: current }, selectedDetail: key });
+ assert.equal(restored.details[key]!.edit.body, 'Live text');
+ assert.equal(Object.values(restored.details).find(draft => draft !== current)?.edit.body, 'Unresolved durable text');
+});
+
+void it('task actions account for unresolved drafts even when a clean revision is selected', async () => {
+ const source = setup();
+ await source.editor.open(source.document.task);
+ const key = source.editor.key(source.document.task)!;
+ const clean = source.editor.snapshot().session.details[key]!;
+ const other = key + '\nrecovered';
+ const unresolved = { ...clean, edit: { ...clean.edit, body: 'Unresolved local draft' } };
+ const x = setup({ details: { [key]: clean, [other]: unresolved }, selectedDetail: key });
+ assert.equal(await x.editor.prepare(x.document.task), false);
+ assert.equal(x.editor.snapshot().session.details[other]!.edit.body, 'Unresolved local draft');
+ x.editor.change(key, { body: 'Live version' });
+ assert.equal(await x.editor.prepare(x.document.task), false);
+ assert.equal(x.writes, 0);
+ await x.editor.discard(other);
+ assert.equal(await x.editor.prepare(x.document.task), true);
+ assert.equal(x.document.body, 'Live version');
 });

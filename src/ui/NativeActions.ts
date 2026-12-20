@@ -1,15 +1,16 @@
 import { openDatePicker } from './DatePickerModal';
 import type { TaskDocument } from '../domain/taskDocument';
-import { showMenu } from './showMenu';
+import { menuTarget, showMenu } from './showMenu';
 import { App, Menu, Notice, TFile } from 'obsidian';
 import type { Task, TaskList, TaskStore, TaskStatus } from '../domain/task';
-import { localDate, STATUS_LABELS, TASK_STATUSES } from '../domain/task';
+import { undoLastCompletion } from '../application/completeNoteTask';
+import { localDate, restorableOccurrence, STATUS_LABELS, TASK_STATUSES } from '../domain/task';
 import type { TaskEdit } from '../domain/taskDocument';
 import { ActionConfirmModal } from './ActionConfirmModal';
-import { EditListModal } from './EditListModal';
 import { openTaskLists } from './TaskPropertiesModal';
 import { filenameMatchesTitle } from '../domain/noteFilename';
 export interface TaskActionHandlers {
+ openCopy: (task: Task) => void;
  status?: (value: TaskStatus) => Promise<void>;
  reschedule?: (due?: string) => Promise<boolean>;
  complete?: () => Promise<void>;
@@ -37,44 +38,12 @@ export class NativeActions {
    await this.store.renameNoteToTitle?.(note);
   });
  }
- list(event: MouseEvent, list: TaskList, reorder: { title: string; icon: string; action: () => void }[] = []): void {
-  const menu = new Menu();
-  menu.addItem(item => item.setTitle('Edit list').setIcon('pencil').onClick(() => this.notify(async () => { new EditListModal(this.app, this.store, await this.store.readList(list)).open(); })));
-  menu.addItem(item => item.setTitle('Open as Markdown').setIcon('file-text').onClick(() => this.notify(() => this.openNote(list.path))));
-  if (this.store.renameNoteToTitle && !filenameMatchesTitle(list.path, list.title, list.id)) {
-   menu.addItem(item => item.setTitle('Match filename to title').setIcon('file-pen').onClick(() => this.matchFilename(list)));
-  }
-  menu.addItem(item => item.setTitle(list.archived ? 'Restore list' : 'Archive list').setIcon(list.archived ? 'archive-restore' : 'archive').onClick(() => this.notify(async () => {
-   const document = await this.store.readList(list); await this.store.saveList(document, { title: document.list.title, body: document.body, archived: !list.archived });
-  })));
-  for (const item of reorder) menu.addItem(entry => entry.setTitle(item.title).setIcon(item.icon).onClick(item.action));
-  menu.addSeparator();
-  menu.addItem(item => item.setTitle('Remove list…').setIcon('trash-2').setWarning(true).onClick(() => this.notify(async () => {
-   const plan = await this.store.prepareListRemoval(list);
-   const message = plan.blockers.length ? 'This list has links or unfinished recovery records that require review: ' + plan.blockers.join(', ') + '.' : 'Move only this list note to the vault trash and remove its membership from ' + plan.members.length + (plan.members.length === 1 ? ' task note' : ' task notes') + '? All tasks, their other lists and descriptions stay. A recovery copy is saved in the data folder before any membership changes.';
-   new ActionConfirmModal(this.app, 'Remove “' + plan.document.list.title + '”?', message, 'Remove list', async () => { const recovery = await this.store.removeList(plan); new Notice('List removed. Recovery copy: ' + recovery, 10000); return true; }, plan.blockers.length > 0).open();
-  })));
-  const target = event.target as Node | null;
-  const doc = target?.ownerDocument;
-  const win = doc?.defaultView;
-  const row = win && target instanceof win.Element
-   ? target.closest<HTMLElement>('.todo-navigation-list-row')
-   : undefined;
-  if (row) {
-   row.classList.add('todo-list-menu-open');
-   menu.onHide(() => row.classList.remove('todo-list-menu-open'));
-  }
-  showMenu(menu, event);
- }
  drafts(event: MouseEvent, drafts: { title: string; open: () => void }[]): void {
   const menu = new Menu(); for (const draft of drafts) menu.addItem(item => item.setTitle(draft.title).setIcon('file-pen').onClick(draft.open)); showMenu(menu, event);
  }
  task(event: MouseEvent, task: Task, handlers: TaskActionHandlers): () => void {
-  const target = event.target as Node | null;
-  const win = target?.ownerDocument?.defaultView;
-  const anchor = win && target instanceof win.Element
-   ? target.closest<HTMLElement>('.todo-detail-toolbar button, .todo-task, .todo-planner-task') ?? undefined
-   : undefined;
+  const target = menuTarget(event);
+  const anchor = target?.closest<HTMLElement>('.todo-detail-toolbar button, .todo-task, .todo-planner-task') ?? undefined;
   const doc = target?.ownerDocument;
   if (doc) activeTaskMenus.get(doc)?.hide();
   const menu = new Menu();
@@ -83,7 +52,8 @@ export class NativeActions {
    menu.onHide(() => { if (activeTaskMenus.get(doc) === menu) activeTaskMenus.delete(doc); });
   }
   const action = (title: string, icon: string, callback: (activation: MouseEvent | KeyboardEvent) => void, warning = false) => menu.addItem(item => item.setTitle(title).setIcon(icon).setWarning(warning).onClick(callback));
-  const invoke = (kind: 'complete' | 'today' | 'tomorrow' | 'date' | 'clear' | 'lists' | 'trash' | 'important', keyboardFocus = false) => this.notify(async () => {
+  const menuDay = localDate();
+  const invoke = (kind: 'plan' | 'complete' | 'today' | 'tomorrow' | 'date' | 'clear' | 'lists' | 'trash' | 'important', keyboardFocus = false) => this.notify(async () => {
    if (kind === 'complete' && handlers.complete) { await handlers.complete(); return; }
    const due = new Date();
    if (kind === 'tomorrow') due.setDate(due.getDate() + 1);
@@ -99,6 +69,11 @@ export class NativeActions {
    if (kind === 'important') { await handlers.important(!task.important); return; }
    const document = await this.store.readDocument(task);
    const apply = async (edit: TaskEdit) => { const applied = await handlers.run(async () => { handlers.accept(await this.store.saveDocument(document, edit)); }); if (applied) await handlers.changed(false); return applied; };
+   if (kind === 'plan') {
+    if (document.task.status === 'done' || document.task.todoPlanned !== task.todoPlanned || document.task.due !== task.due) throw Error('Task changed. Review it before planning.');
+    await apply({ ...document.task, body: document.body, todoPlanned: task.todoPlanned === menuDay ? undefined : localDate() });
+    return;
+   }
    if (kind === 'date') {
     openDatePicker(this.app, document.task.due, date => apply({ ...document.task, body: document.body, due: date }), anchor, keyboardFocus);
     return;
@@ -124,17 +99,35 @@ export class NativeActions {
   });
   action('Edit task', 'pencil', handlers.edit);
   action(task.status === 'done' ? 'Restore task' : task.repeatRule ? 'Complete occurrence' : 'Complete task', task.status === 'done' ? 'rotate-ccw' : 'check', () => invoke('complete'));
+  if (this.store.undoOccurrence && restorableOccurrence(task)) {
+   action('Undo last completion', 'rotate-ccw', () => this.notify(async () => {
+    if (!await handlers.prepare()) return;
+    if (await handlers.run(async () => { handlers.accept(await undoLastCompletion(this.store, task)); })) {
+     await handlers.changed(false);
+     new Notice('Previous occurrence restored.');
+    }
+   }));
+  }
   const setStatus = handlers.status;
   if (setStatus) for (const value of TASK_STATUSES) {
    if (value === task.status || value === 'done' || (task.status === 'done' && value === 'open')) continue;
    action('Move to ' + STATUS_LABELS[value], value === 'in-progress' ? 'circle-dashed' : 'circle', () => this.notify(() => setStatus(value)));
   }
+  if (task.status !== 'done') action(task.todoPlanned === menuDay ? 'Remove from My Day' : 'Add to My Day', 'sun', () => invoke('plan'));
   action(task.important ? 'Remove Important' : 'Mark Important', 'star', () => invoke('important'));
   menu.addSeparator();
-  action('Due today', 'calendar-check', () => invoke('today')); action('Due tomorrow', 'calendar-plus', () => invoke('tomorrow')); action('Choose date…', 'calendar', activation => invoke('date', activation?.detail === 0));
+  action('Due today', 'calendar-check', () => invoke('today')); action('Due tomorrow', 'calendar-plus', () => invoke('tomorrow')); action('Choose due date…', 'calendar', activation => invoke('date', activation?.detail === 0));
   if (task.due && !task.repeatRule) action('Remove due date', 'calendar-x', () => invoke('clear'));
+  menu.addSeparator();
   action('Choose lists…', 'list', () => invoke('lists'));
-  menu.addSeparator(); action('Open as Markdown', 'file-text', () => this.notify(async () => { await handlers.prepare(); await this.openNote(task.path); }));
+  menu.addSeparator();
+  action('Duplicate task', 'copy', () => this.notify(async () => {
+   if (!await handlers.prepare()) return;
+   let copy: Task | undefined;
+   const saved = await handlers.run(async () => { copy = await this.store.duplicateTask(task); });
+   if (saved && copy) handlers.openCopy(copy);
+  }));
+  action('Open as Markdown', 'file-text', () => this.notify(async () => { await handlers.prepare(); await this.openNote(task.path); }));
   if (this.store.renameNoteToTitle && !filenameMatchesTitle(task.path, task.title, task.id)) {
    action('Match filename to title', 'file-pen', () => this.matchFilename(task, handlers.prepare));
   }

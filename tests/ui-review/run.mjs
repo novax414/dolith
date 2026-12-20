@@ -5,6 +5,7 @@ import { embeddedChecks, embeddedShowcase } from './embedded-checks.mjs';
 import { stepsChecks } from './steps-checks.mjs';
 import { feedbackChecks } from './feedback-checks.mjs';
 import { lifecycleChecks } from './lifecycle-checks.mjs';
+import { recoveryStorageChecks } from './recovery-storage-checks.mjs';
 import { keyboardChecks } from './keyboard-checks.mjs';
 import { polishChecks } from './polish-checks.mjs';
 import assert from 'node:assert/strict';
@@ -15,7 +16,6 @@ import { readFile, writeFile, mkdtemp, mkdir } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { resolve, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { disableReactDomScripts } from '../../scripts/disable-react-dom-scripts.mjs';
 
 const toolsPath=process.env.PLAYWRIGHT_TOOLS||process.argv[2];
 if(!toolsPath)throw Error('Pass isolated Playwright tools directory as first argument or PLAYWRIGHT_TOOLS.');
@@ -26,8 +26,7 @@ if(engine!=='chromium'&&engine!=='webkit')throw Error('UI_REVIEW_BROWSER must be
 const executablePath=process.env.PLAYWRIGHT_EXECUTABLE || undefined;
 const artifactDir=resolve(process.env.UI_REVIEW_OUTPUT || await mkdtemp(join(tmpdir(),'dolith-ui-review-')));
 await mkdir(artifactDir,{recursive:true});const temporary=await mkdtemp(join(tmpdir(),'todo-ui-fixture-'));
-const production = process.env.UI_REVIEW_PRODUCTION === '1';
-await build({entryPoints:['tests/ui-review/fixture.tsx'],outfile:join(temporary,'fixture.js'),bundle:true,platform:'browser',format:'iife',alias:{obsidian:resolve('tests/ui-review/obsidian-mock.ts')},define:{'process.env.NODE_ENV':JSON.stringify(production ? 'production' : 'development')},plugins:production ? [disableReactDomScripts] : [],jsx:'automatic'});
+await build({entryPoints:['tests/ui-review/fixture.tsx'],outfile:join(temporary,'fixture.js'),bundle:true,platform:'browser',format:'iife',alias:{obsidian:resolve('tests/ui-review/obsidian-mock.ts')},define:{'process.env.NODE_ENV':'"development"'},jsx:'automatic'});
 let hostCss='';
 const asarPath=process.env.OBSIDIAN_ASAR;
 if(!asarPath)throw Error('Set OBSIDIAN_ASAR to the installed Obsidian ASAR.');
@@ -45,7 +44,7 @@ const focusConsistency=process.env.UI_REVIEW_FOCUS==='consistency';
 const waitForCount=async(page,count)=>page.waitForFunction(expected=>window.uiReview.snapshot().tasks.length===expected,count);
 const discardIfAsked=async(page)=>{const confirm=page.getByRole('dialog',{name:'Discard unsaved edits?',exact:true});if(await confirm.count())await confirm.getByRole('button',{name:'Discard edits',exact:true}).click();};
 const cancelQuick=async(page)=>{await page.getByRole('button',{name:'Cancel new task',exact:true}).click();await discardIfAsked(page);};
-const openDate=async(page)=>{await page.getByRole('button',{name:/^Due date(?: |$)/}).click();await page.getByRole('menuitem',{name:'Pick a date...',exact:true}).click();return page.getByRole('dialog',{name:'Choose date',exact:true});};
+const openDate=async(page)=>{await page.getByRole('button',{name:/^Due date(?: |$)/}).click();await page.getByRole('menuitem',{name:'Choose due date…',exact:true}).click();return page.getByRole('dialog',{name:'Choose due date',exact:true});};
 const selectCalendarDay=async(picker,value)=>{
  const calendar=picker.locator('.todo-calendar');
  await calendar.waitFor();
@@ -61,6 +60,59 @@ const selectCalendarDay=async(picker,value)=>{
 const setDate=async(page,value)=>selectCalendarDay(await openDate(page),value);
 const readDate=async(page)=>{const picker=await openDate(page);const value=await picker.locator('button[data-date][aria-pressed="true"]').getAttribute('data-date');await page.keyboard.press('Escape');await picker.waitFor({state:'hidden'});return value;};
 try{
+ const focusRecovery = process.env.UI_REVIEW_FOCUS === 'draft-storage';
+ if (focusRecovery || !process.env.UI_REVIEW_FOCUS) {
+  for (const mobile of [false,true]) {
+   const page = await browser.newPage({ viewport:{ width:mobile?320:1100,height:840 }, hasTouch:mobile, isMobile:mobile });
+   await page.route('**/*',route=>route.abort());
+   page.on('pageerror',error=>errors.push(error.message));
+   await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body class="' + (mobile?'theme-dark is-mobile is-phone is-ios':'theme-light') + '"><div id="root"></div>');
+   await page.addStyleTag({content:hostCss+'\n'+pluginCss+'\n'+fixtureCss});
+   await page.addScriptTag({path:join(temporary,'fixture.js')});
+   adversarial[mobile?'draftCopyMobile':'draftCopyDesktop'] = await recoveryStorageChecks(page,artifactDir,mobile);
+   await page.close();
+  }
+ }
+ if (focusRecovery) {
+  // The failure-only run uses the same desktop/mobile cases as the full suite.
+ } else if (process.env.UI_REVIEW_FOCUS==='filter-menu') {
+  for (const [theme, width] of [['dark',1100],['light',1100],['dark',320]]) {
+   const phone=width<600;
+   const page=await browser.newPage({viewport:{width,height:820},hasTouch:phone,isMobile:phone});
+   await page.route('**/*',route=>route.abort());
+   page.on('pageerror',error=>errors.push(error.message));
+   await page.setContent('<!doctype html><meta name="viewport" content="width=device-width, initial-scale=1"><body class="theme-'+theme+(phone?' is-mobile is-phone is-ios':'')+'"><div id="root"></div>');
+   await page.addStyleTag({content:hostCss+'\n'+pluginCss+'\n'+fixtureCss});
+   await page.addScriptTag({path:join(temporary,'fixture.js')});
+   await page.getByRole('heading',{name:'All tasks',exact:true}).waitFor();
+   await page.evaluate(()=>window.uiReview.openNavigation());
+   await page.locator('#fixture-native-navigation').getByRole('button',{name:'New list',exact:true}).click();
+   const form=page.getByRole('dialog',{name:'New list',exact:true});
+   await form.getByRole('switch',{name:'Smart list',exact:true}).check();
+   const trigger=form.getByRole('button',{name:'Add filter',exact:true});
+   const firstFrame=await trigger.evaluate(button=>{
+    button.click();
+    const menu=document.querySelector('[role=menu]');
+    const panel=menu?.closest('dialog');
+    return [button.getAttribute('aria-expanded'), panel && getComputedStyle(panel).backgroundColor];
+   });
+   assert.equal(firstFrame[0],'true');
+   assert.match(firstFrame[1],/^rgb\(/);
+   if(theme==='dark') assert.notEqual(firstFrame[1],'rgb(255, 255, 255)');
+   const menu=page.getByRole('menu');
+   await menu.getByRole('menuitem',{name:'Due date',exact:true}).click();
+   assert.equal(await trigger.getAttribute('aria-expanded'),'false');
+   assert.ok(await form.getByLabel('Due date',{exact:true}).evaluate(el=>el===document.activeElement));
+   await trigger.press('Enter');
+   assert.equal(await menu.getByRole('menuitem',{name:'Due date',exact:true}).count(),0);
+   await page.keyboard.press('Escape');
+   await menu.waitFor({state:'detached'});
+   await trigger.click();
+   assert.equal(await menu.getByRole('menuitem',{name:'List',exact:true}).count(),1);
+   await page.close();
+   adversarial['filter-menu-'+theme+'-'+width]=true;
+  }
+ } else {
  if (focusSettings) {
   for (const viewport of [{width:1100,height:820},{width:320,height:820}]) {
    const page=await browser.newPage({viewport, locale:'cs-CZ', hasTouch:viewport.width<600});
@@ -77,7 +129,7 @@ try{
  }
  if (!focusSettings && !focusEmbedded && !focusReschedule && !focusConsistency) {
  for(const theme of (focusSmart ? [] : ['dark','light','high-contrast']).filter(theme=>!process.env.UI_REVIEW_THEME||theme===process.env.UI_REVIEW_THEME))for(const size of [{name:'wide',width:1440,height:1000},{name:'narrow',width:390,height:844},{name:'split',width:340,height:844},{name:'small',width:320,height:844}]){
-  const context=await browser.newContext({viewport:{width:size.width,height:size.height},deviceScaleFactor:1,hasTouch:size.width<=700,isMobile:size.width<=700});const page=await context.newPage();await page.route('**/*',route=>route.abort());page.on('pageerror',error=>errors.push(error.message));page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
+  const context=await browser.newContext({locale:'en-GB',viewport:{width:size.width,height:size.height},deviceScaleFactor:1,hasTouch:size.width<=700,isMobile:size.width<=700});const page=await context.newPage();await page.route('**/*',route=>route.abort());page.on('pageerror',error=>errors.push(error.message));page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
   await page.setContent(`<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="theme-${theme==='high-contrast'?'dark fixture-high-contrast':theme}${size.width<=700?' is-mobile is-phone is-ios':''}"><div id="root"></div></body></html>`);
   await page.clock.install({time:new Date(2026,10,8,12)});await page.addStyleTag({content:hostCss+'\n'+pluginCss+'\n'+fixtureCss});await page.addScriptTag({path:join(temporary,'fixture.js')});
   const screenshot=async(name)=>page.screenshot({path:join(artifactDir,theme+'-'+size.name+'-'+name+'.png'),fullPage:true});
@@ -86,7 +138,7 @@ try{
   await page.getByRole('button',{name:'Add task',exact:true}).click();
   let title=page.getByRole('textbox',{name:'Task name',exact:true});await title.fill('Quick add synthetic');
   await page.getByRole('button',{name:/^Due date(?: |$)/}).click();
-  await page.getByRole('menuitem',{name:'Today',exact:true}).click();
+  await page.getByRole('menuitem',{name:'Due today',exact:true}).click();
   const todayPicker=await openDate(page);
   const todaySelected=todayPicker.locator('button[aria-current=date][aria-pressed=true]');
   await todaySelected.waitFor();
@@ -103,6 +155,13 @@ try{
   await page.getByRole('button',{name:'Add task',exact:true}).click();title=page.getByRole('textbox',{name:'Task name',exact:true});assert.equal(await title.inputValue(),'');await title.fill('Created through quick add');await page.getByRole('button',{name:'Add',exact:true}).click();await waitForCount(page,6);
   await page.getByRole('button',{name:'Plan a quiet weekend',exact:true}).first().click();title=page.getByRole('textbox',{name:'Task name',exact:true});await title.waitFor();await screenshot('detail');
   const detail=page.getByRole('form',{name:'Task details',exact:true});
+  await detail.getByRole('button',{name:/^Planned for /}).click();
+  await page.getByRole('menuitem',{name:'Plan for tomorrow',exact:true}).waitFor();
+  await page.getByRole('menuitem',{name:/^Choose planned date/}).click();
+  const plannedPicker=page.getByRole('dialog',{name:'Choose planned date',exact:true});
+  await plannedPicker.waitFor();
+  await page.keyboard.press('Escape');
+  await plannedPicker.waitFor({state:'hidden'});
   async function checkAnchor(dialog, trigger) {
    await dialog.waitFor();
    const overlay=page.locator('.todo-modal-viewport').filter({has:dialog});
@@ -139,7 +198,7 @@ try{
   await detail.getByRole('button',{name:'Unlink note Ideas',exact:true}).waitFor();
   if(size.width>700){
    const card=page.locator('.todo-task.is-selected');
-   for(const [item, name] of [[/Choose date/, 'Choose date'],[/Choose lists/, 'Choose lists']]){
+   for(const [item, name] of [[/Choose due date/, 'Choose date'],[/Choose lists/, 'Choose lists']]){
     await card.click({button:'right'});
     await page.getByRole('menuitem',{name:item}).click();
     const dialog=page.getByRole('dialog',{name,exact:true});
@@ -159,7 +218,9 @@ try{
   await description.getByRole('link',{name:'Reference',exact:true}).click();assert.equal(await page.getByRole('textbox',{name:'Description',exact:true}).count(),0);assert.equal(await page.evaluate(()=>window.uiReview.opened().at(-1)),'Reference');
   await description.focus();await page.keyboard.press('Enter');const body=page.getByRole('textbox',{name:'Description',exact:true});await body.fill('Edited **body** with [[Reference]].\n\n- [ ] Kept in Markdown');await title.click();await description.locator('strong').waitFor();assert.equal(await page.getByRole('textbox',{name:'Description',exact:true}).count(),0);
   await title.fill('Retained after resize');const otherWidth=size.width>=760?390:1440;await page.setViewportSize({width:otherWidth,height:844});await page.waitForFunction(width=>document.querySelector('.todo-shell')?.dataset.layout===(width>=760?'wide':'compact'),otherWidth);assert.equal(await title.inputValue(),'Retained after resize');await page.setViewportSize({width:size.width,height:size.height});await page.waitForFunction(width=>document.querySelector('.todo-shell')?.dataset.layout===(width>=760?'wide':'compact'),size.width);
-  const datePicker=await openDate(page);
+  await page.getByRole('button',{name:/^Due date(?: |$)/}).click();
+  await page.getByRole('menuitem',{name:'Pick a date...',exact:true}).click();
+  const datePicker=page.getByRole('dialog',{name:'Choose date',exact:true});
   const due=datePicker.locator('button[data-date][tabindex="0"]');
   await due.waitFor();
   assert.equal(await due.evaluate(element=>getComputedStyle(element).outlineStyle),'none');
@@ -178,7 +239,7 @@ try{
  }
 
  if(!focusSmart){
- const context=await browser.newContext({viewport:{width:1440,height:1000},deviceScaleFactor:1});const page=await context.newPage();await page.route('**/*',route=>route.abort());page.on('pageerror',error=>errors.push(error.message));
+ const context=await browser.newContext({locale:'en-GB',viewport:{width:1440,height:1000},deviceScaleFactor:1});const page=await context.newPage();await page.route('**/*',route=>route.abort());page.on('pageerror',error=>errors.push(error.message));
  await page.setContent('<!doctype html><html><body class="theme-dark"><div id="root"></div></body></html>');await page.addStyleTag({content:hostCss+'\n'+pluginCss+'\n'+fixtureCss});await page.addScriptTag({path:join(temporary,'fixture.js')});
  const originalRow=()=>page.getByRole('button',{name:'Plan a quiet weekend',exact:true}).first();
  const detail=()=>page.getByRole('form',{name:'Task details',exact:true});
@@ -198,7 +259,7 @@ try{
  await context.close();
  }
  // Targeted smart-view acceptance uses actual components and the same host CSS.
- const smartContext=await browser.newContext({viewport:{width:1440,height:1000}});
+ const smartContext=await browser.newContext({locale:'en-GB',viewport:{width:1440,height:1000}});
  const smart=await smartContext.newPage();await smart.route('**/*',route=>route.abort());smart.on('pageerror',error=>errors.push(error.message));
  await smart.clock.install({time:new Date(2026,10,8,12)});
  await smart.setContent('<!doctype html><html><body class="theme-dark"><div id="root"></div></body></html>');await smart.addStyleTag({content:hostCss+'\n'+pluginCss+'\n'+fixtureCss});await smart.addScriptTag({path:join(temporary,'fixture.js')});
@@ -213,8 +274,424 @@ try{
  ]));
  const go=async scope=>{await smart.evaluate(value=>window.uiReview.navigate(value),scope);await smart.getByRole('heading',{name:scope==='all'?'All tasks':scope[0].toUpperCase()+scope.slice(1),exact:true}).waitFor();};
  const rowTitles=()=>smart.locator('.todo-task-title').allTextContents();
+ await go('all');
+ await smart.getByRole('button',{name:'Far future',exact:true}).click({button:'right'});
+ await smart.getByRole('menuitem',{name:'Add to My Day',exact:true}).click();
+ await smart.waitForFunction(()=>window.uiReview.snapshot().tasks.find(t=>t.id==='far').todoPlanned==='2026-11-08');
+ await smart.evaluate(()=>window.uiReview.navigate('my-day'));
+ await smart.getByRole('heading',{name:'My Day',exact:true}).waitFor();
+ assert.deepEqual(await rowTitles(),['Far future']);
+ assert.equal(await smart.evaluate(()=>window.uiReview.snapshot().tasks.find(t=>t.id==='far').due),'2030-01-02');
+ await smart.evaluate(()=>window.uiReview.navigate('smart:name: Focus\nplanned: today\ndue: future'));
+ await smart.getByRole('heading',{name:'Focus',exact:true}).waitFor();
+ assert.deepEqual(await rowTitles(),['Far future']);
+ await smart.getByRole('button',{name:'Display options',exact:true}).click();
+ await smart.getByRole('menuitem',{name:'Select tasks',exact:true}).click();
+ await smart.getByRole('button',{name:'Select all',exact:true}).click();
+ await smart.getByRole('button',{name:'More task actions',exact:true}).click();
+ await smart.getByRole('menuitem',{name:'Add to lists…',exact:true}).click();
+ const listSelection = smart.locator('.todo-selection-picker');
+ const applyLists = listSelection.getByRole('button',{name:'Apply',exact:true});
+ assert.ok(await applyLists.isDisabled());
+ await listSelection.getByRole('checkbox',{name:'Personal',exact:true}).check();
+ await applyLists.click();
+ await smart.getByRole('button',{name:'Undo',exact:true}).click();
+ await smart.waitForFunction(()=>window.uiReview.snapshot().tasks.find(t=>t.id==='far').lists.length===0);
+ await smart.getByRole('button',{name:'Display options',exact:true}).click();
+ await smart.getByRole('menuitem',{name:'Select tasks',exact:true}).click();
+ await smart.getByRole('button',{name:'Select all',exact:true}).click();
+ await smart.getByRole('button',{name:'More task actions',exact:true}).click();
+ await smart.getByRole('menuitem',{name:'In progress',exact:true}).click();
+ await smart.getByRole('button',{name:'Undo',exact:true}).click();
+ await smart.waitForFunction(()=>window.uiReview.snapshot().tasks.find(t=>t.id==='far').status==='open');
+ await smart.evaluate(()=>window.uiReview.patchTask('far',{todoPlanned:undefined}));
+ await go('all');
+ await smart.getByRole('button',{name:'Far future',exact:true}).click({button:'right'});
+ assert.equal(await smart.getByRole('menuitem',{name:/due time/i}).count(),0);
+ await smart.keyboard.press('Escape');
+ const reviewForm = async (mobile, name) => {
+  const form = smart.locator('.todo-smart-form');
+  const controls = form.locator('.todo-filter-row :is(input:not([type=hidden]),select,button):visible, .todo-add-filter:visible, .modal-button-container button');
+  const first = controls.first();
+  await first.focus();
+  const geometry = await controls.evaluateAll(items=>items.map(item=>{
+   const style=getComputedStyle(item);
+   return [item.getBoundingClientRect().height,style.borderRadius];
+  }));
+  assert.ok(geometry.every(([height,radius])=>height===(mobile?44:36)&&radius===geometry[0][1]), JSON.stringify(geometry));
+  assert.ok(await first.evaluate(el=>getComputedStyle(el).outlineOffset==='-2px' && getComputedStyle(el).outlineStyle==='solid'));
+  assert.ok(await form.evaluate(el=>{const scroller=el.querySelector('.todo-list-form-body')??el;return scroller.scrollWidth<=scroller.clientWidth+1;}));
+  if (await form.locator('.todo-list-name').count()) await form.locator('.todo-list-name').focus();
+  await smart.locator('.todo-plugin-modal').screenshot({path:join(artifactDir,name+'.png')});
+ };
+ const followId=await smart.evaluate(()=>window.uiReview.newNativeLeaf({scope:'note:First.md'}));
+ const follower=smart.locator('#'+followId);
+ await follower.getByRole('button',{name:'Display options',exact:true}).click();
+ await smart.getByRole('menuitemcheckbox',{name:'Follow active note',exact:true}).click();
+ await follower.getByText('Following active note',{exact:true}).waitFor();
+ await smart.evaluate(()=>window.uiReview.activateNote('Second.md'));
+ await follower.getByRole('heading',{name:/Tasks for Second/}).waitFor();
+ await follower.getByRole('button',{name:'Stop following',exact:true}).click();
+ await smart.evaluate(()=>window.uiReview.activateNote('Third.md'));
+ assert.equal(await smart.evaluate(id=>window.uiReview.nativeLeafState(id).scope,followId),'note:Second.md');
+ await smart.evaluate(id=>window.uiReview.closeNativeLeaf(id),followId);
+ await smart.evaluate(()=>window.uiReview.openNavigation());
+ const listsNav = smart.locator('#fixture-native-navigation');
+ assert.equal(await listsNav.getByRole('button',{name:'New list',exact:true}).count(),1);
+ assert.equal(await listsNav.getByRole('button',{name:'New smart list',exact:true}).count(),0);
+ await listsNav.getByRole('button',{name:'New list',exact:true}).click();
+ const newListDialog = smart.getByRole('dialog',{name:'New list',exact:true});
+ const newListName = newListDialog.getByRole('textbox',{name:'List name',exact:true});
+ const smartListMode = newListDialog.getByRole('switch',{name:'Smart list',exact:true});
+ assert.ok(!await smartListMode.isChecked());
+ const listIcon = newListDialog.locator('.todo-list-title .todo-list-marker');
+ assert.equal(await listIcon.getAttribute('data-icon'),'list');
+ await smartListMode.check();
+ assert.equal(await listIcon.getAttribute('data-icon'),'list');
+ await smartListMode.uncheck();
+ assert.equal(await listIcon.getAttribute('data-icon'),'list');
+ assert.equal(await newListDialog.getByRole('button',{name:'Red',exact:true}).getAttribute('title'),null);
+ assert.equal(await newListDialog.getByRole('button',{name:'Default color',exact:true}).getAttribute('title'),'Default color');
+ assert.equal(await newListDialog.getByRole('button',{name:'calendar',exact:true}).getAttribute('title'),'calendar');
+ await newListName.fill('Priority');
+ await newListDialog.getByRole('button',{name:'calendar',exact:true}).click();
+ await newListDialog.getByRole('button',{name:'Red',exact:true}).click();
+ await smartListMode.check();
+ assert.equal(await newListName.inputValue(),'Priority');
+ await newListName.focus();
+ assert.deepEqual(await newListName.evaluate(input=>{
+  const row=input.closest('.todo-list-title');
+  const box=input.getBoundingClientRect(), icon=row.querySelector('.todo-list-marker').getBoundingClientRect();
+  return [...[row,input].flatMap(element=>{
+   const style=getComputedStyle(element);return [style.borderBottomWidth,style.outlineStyle,style.boxShadow];
+  }),Math.abs(box.top+box.height/2-icon.top-icon.height/2)<=1,input===document.activeElement];
+ }),['0px','none','none','0px','none','none',true,true]);
+ await newListDialog.getByText('Choose at least one filter to create a smart list.',{exact:true}).waitFor();
+ assert.ok(await newListDialog.getByRole('button',{name:'Create',exact:true}).isDisabled());
+ const addFilter = async key => {
+  const button = newListDialog.getByRole('button',{name:'Add filter',exact:true});
+  assert.equal(await button.getAttribute('aria-haspopup'),'menu');
+  await button.click();
+  const menu = smart.getByRole('menu');
+  await menu.waitFor();
+  assert.equal(await button.getAttribute('aria-expanded'),'true');
+  await menu.getByRole('menuitem',{name:{important:'Important',list:'List',due:'Due date',planned:'Planned for'}[key],exact:true}).click();
+  assert.equal(await button.getAttribute('aria-expanded'),'false');
+ };
+ await addFilter('important');
+ await addFilter('list');
+ assert.deepEqual(await newListDialog.locator('form button').evaluateAll(nodes=>nodes.filter(node=>node.type==='submit').map(node=>node.textContent)),['Create']);
+ await newListDialog.getByRole('button',{name:'List Any list',exact:true}).waitFor();
+ assert.equal(await newListDialog.locator('.todo-list-title .todo-list-marker').getAttribute('data-icon'),'calendar');
+ await smart.locator('.todo-smart-form').getByLabel('Important',{exact:true}).selectOption('yes');
+ await smart.getByText('Matching tasks · 2',{exact:true}).waitFor();
+ assert.equal(await newListDialog.getByText('Choose at least one filter to create a smart list.',{exact:true}).count(),0);
+ assert.ok(await newListDialog.getByRole('button',{name:'Create',exact:true}).isEnabled());
+ await smart.locator('.todo-smart-form label button').click();
+ await smart.locator('.todo-picker-option').filter({hasText:'Personal'}).first().click();
+ await smart.getByText('Matching tasks · 1',{exact:true}).waitFor();
+ await smart.locator('.todo-smart-form label button').click();
+ await smart.locator('.todo-picker-option').filter({hasText:'Any list'}).click();
+ await smart.getByText('Matching tasks · 2',{exact:true}).waitFor();
+ const smartForm = smart.locator('.todo-smart-form');
+ await addFilter('due');
+ await addFilter('planned');
+ assert.equal(await smartForm.getByLabel('Due date',{exact:true}).getAttribute('aria-label'),null);
+ const datePicker = smart.getByRole('dialog',{name:'Choose date',exact:true});
+ for (const [label, date] of [['Due date','2026-11-12'],['Planned for','2026-11-13']]) {
+  const select = smartForm.getByLabel(label,{exact:true});
+  await select.selectOption('choose-date');
+  await datePicker.locator('[data-date="'+date+'"]').click();
+  await datePicker.waitFor({state:'detached'});
+  assert.equal(await select.inputValue(),date);
+  await select.selectOption('choose-date');
+  assert.equal(await datePicker.locator('[data-date][tabindex="0"]').getAttribute('data-date'),date);
+  await smart.keyboard.press('Escape');
+  await datePicker.waitFor({state:'detached'});
+  assert.equal(await select.inputValue(),date);
+  await smartForm.getByRole('button',{name:'Remove filter: '+label}).click();
+ }
+ await smartListMode.uncheck();
+ assert.equal(await newListDialog.locator('.todo-smart-form').count(),0);
+ assert.equal(await newListName.inputValue(),'Priority');
+ assert.equal(await newListDialog.locator('.todo-list-title .todo-list-marker').getAttribute('data-color'),'red');
+ await smartListMode.check();
+ assert.equal(await smartForm.getByLabel('Important',{exact:true}).inputValue(),'yes');
+ await smart.setViewportSize({width:320,height:760});
+ await reviewForm(false,'smart-list-320');
+ assert.equal(await newListDialog.locator('summary').count(),0);
+ const auditAppearance = async (mobile, name) => {
+  const viewport=smart.viewportSize();
+  await smart.setViewportSize({...viewport,height:540});
+  await smart.waitForFunction(() => parseFloat(document.querySelector('.todo-modal-viewport').style.getPropertyValue('--todo-visible-height')) <= 540);
+  const scroller = newListDialog.locator('.todo-list-form-body');
+  await newListDialog.getByRole('button',{name:'calendar',exact:true}).waitFor();
+  const geometry = await scroller.evaluate(el=>{
+   const modal=el.closest('.todo-plugin-modal').getBoundingClientRect();
+   const body=el.getBoundingClientRect();
+   const footer=el.nextElementSibling;
+   const buttons=footer.getBoundingClientRect();
+   return {scroll:el.scrollHeight>el.clientHeight,
+    inset:modal.right-body.right, padding:parseFloat(getComputedStyle(el).paddingInlineEnd),
+    width:el.scrollWidth-el.clientWidth, bottom:buttons.bottom-modal.bottom,
+    titleRule:getComputedStyle(el.querySelector('.todo-list-title')).borderBottomWidth,
+    modeRule:getComputedStyle(el.querySelector('.todo-list-mode')).borderTopWidth,
+    footerRule:getComputedStyle(footer).borderTopWidth,
+    target:el.querySelector('.todo-add-filter').getBoundingClientRect().height};
+  });
+  assert.ok(geometry.scroll && geometry.width<=1 && geometry.inset>=3 && geometry.inset<=14 &&
+   geometry.padding>=9 && geometry.bottom<=0 && geometry.target>=(mobile?44:32), JSON.stringify(geometry));
+  assert.equal(geometry.titleRule,'0px');
+  assert.equal(geometry.modeRule,'0px');
+  assert.equal(geometry.footerRule,'0px');
+  const footer=await newListDialog.getByRole('button',{name:'Create',exact:true}).boundingBox();
+  await scroller.evaluate(el=>{el.scrollTop=el.scrollHeight;});
+  assert.equal((await newListDialog.getByRole('button',{name:'Create',exact:true}).boundingBox()).y,footer.y);
+  await newListDialog.screenshot({path:join(artifactDir,name+'.png')});
+  await scroller.evaluate(el=>{el.scrollTop=0;});
+  await smart.setViewportSize(viewport);
+ };
+ await auditAppearance(false,'smart-appearance-desktop-320');
+ await smart.evaluate(()=>document.body.classList.add('is-mobile','is-phone','is-ios'));
+ await reviewForm(true,'smart-mobile');
+ await auditAppearance(true,'smart-appearance-mobile-320');
+ await smart.evaluate(()=>document.body.classList.remove('is-mobile','is-phone','is-ios'));
+ assert.ok(await smart.locator('.todo-smart-form').evaluate(el=>{const scroller=el.querySelector('.todo-list-form-body')??el;return scroller.scrollWidth<=scroller.clientWidth+1;}));
+ await smart.setViewportSize({width:1440,height:1000});
+ await reviewForm(false,'smart-desktop');
+ await smart.setViewportSize({width:550,height:740});
+ await auditAppearance(false,'smart-appearance-desktop-550');
+ await smart.setViewportSize({width:1440,height:1000});
+ await smartForm.locator('label button').click();
+ await smart.locator('.todo-picker-option').filter({hasText:'Personal'}).first().click();
+ await smart.getByRole('button',{name:'Create',exact:true}).click();
+ const savedAppearance = listsNav.getByRole('button',{name:/^Priority/}).locator('.todo-list-marker');
+ assert.equal(await savedAppearance.getAttribute('data-icon'),'calendar');
+ assert.equal(await savedAppearance.getAttribute('data-color'),'red');
+ await listsNav.getByRole('button',{name:'New list',exact:true}).click();
+ await newListName.fill('Stale list filter');
+ await smartListMode.check();
+ await newListDialog.getByRole('button',{name:'Add filter',exact:true}).click();
+ await smart.getByRole('menuitem',{name:'List',exact:true}).click();
+ await smartForm.locator('label button').click();
+ await smart.locator('.todo-picker-option').filter({hasText:'School'}).first().click();
+ await smart.evaluate(()=>window.uiReview.renameSmartListFixture('ToDo/Lists/School.md','ToDo/Stale/School.md'));
+ await newListDialog.getByRole('button',{name:'Create',exact:true}).click();
+ await newListDialog.getByRole('alert').filter({hasText:'That list was moved or removed'}).waitFor();
+ assert.equal(await listsNav.getByRole('button',{name:/^Stale list filter/}).count(),0);
+ assert.ok(await smartForm.locator('label button').evaluate(button=>button===document.activeElement));
+ await newListDialog.getByRole('button',{name:'Cancel',exact:true}).click();
+ await smart.evaluate(()=>window.uiReview.renameSmartListFixture('ToDo/Stale/School.md','ToDo/Lists/School.md'));
+ const editPriority = listsNav.getByRole('button',{name:/^Priority/});
+ const menuEdit = smart.getByRole('menuitem',{name:'Edit list',exact:true});
+ const menuRemove = smart.getByRole('menuitem',{name:'Remove list…',exact:true});
+ const menuArchive = smart.getByRole('menuitem',{name:'Archive list',exact:true});
+ const personalRow = listsNav.getByRole('button',{name:/^Personal ·/});
+ await personalRow.click({button:'right'});
+ const sharedLabels = async () => (await smart.getByRole('menuitem').allTextContents()).filter(label =>
+  /^(Edit list|Archive list|Remove list…)$/.test(label.trim())).map(label=>label.trim());
+ const regularLabels = await sharedLabels();
+ assert.deepEqual(regularLabels,['Edit list','Archive list','Remove list…']);
+ await smart.getByRole('menuitem',{name:'Open as Markdown',exact:true}).waitFor();
+ await smart.screenshot({path:join(artifactDir,'regular-list-menu.png')});
+ await smart.keyboard.press('Escape');
+ const smartRow = editPriority.locator('..');
+ assert.equal(await smartRow.locator('button').count(),1,'One full-width sidebar button; no edit pencil');
+ await editPriority.click({button:'right'});
+ await menuEdit.waitFor();
+ assert.deepEqual(await sharedLabels(),regularLabels);
+ await smart.screenshot({path:join(artifactDir,'smart-list-menu.png')});
+ assert.equal(await smartRow.evaluate(el=>el.classList.contains('todo-list-menu-open')),true);
+ assert.equal(await smart.getByRole('menuitem',{name:'Open as Markdown',exact:true}).count(),0);
+ await smart.keyboard.press('Escape');
+ await menuEdit.waitFor({state:'hidden'});
+ await smartRow.and(smart.locator('.todo-navigation-list-row:not(.todo-list-menu-open)')).waitFor();
+ const activeOrder = () => listsNav.locator('.todo-navigation-custom > .todo-navigation-lists .todo-navigation-name').allTextContents();
+ await editPriority.click({button:'right'});
+ await smart.getByRole('menuitem',{name:'Move up',exact:true}).click();
+ const mixedOrder = await activeOrder();
+ assert.ok(mixedOrder.indexOf('Priority') < mixedOrder.indexOf('School'), 'Smart list moves past a regular list');
+ await editPriority.click({button:'right'});
+ await smart.getByRole('menuitem',{name:'Move down',exact:true}).click();
+ await editPriority.focus();
+ const priorEdit = await editPriority.elementHandle();
+ await smart.evaluate(()=>window.uiReview.patchTask('focus-test-not-a-task',{}));
+ await smart.waitForFunction(button=>!button.isConnected,priorEdit);
+ assert.equal(await editPriority.evaluate(button=>button.ownerDocument.activeElement===button),true);
+ await priorEdit.dispose();
+ await editPriority.press('Shift+F10');
+ await menuEdit.click();
+ assert.equal(await smart.locator('.todo-smart-form .todo-list-title .todo-list-marker').getAttribute('data-icon'),'calendar');
+ await smart.setViewportSize({width:320,height:680});
+ await reviewForm(false,'edit-smart-320');
+ await smart.getByRole('button',{name:'Cancel',exact:true}).click();
+ await smart.setViewportSize({width:1440,height:1000});
+ assert.ok(await smart.evaluate(()=>window.uiReview.renameSmartListFixture('ToDo/Lists/Personal.md','ToDo/Relocated/Personal.md')));
+ await editPriority.click({button:'right'});
+ await menuEdit.click();
+ await smart.locator('.todo-smart-form').locator('label button').getByText('Personal',{exact:true}).waitFor();
+ await smart.getByText('Matching tasks · 1',{exact:true}).waitFor();
+ assert.equal(await smart.locator('.todo-smart-form .todo-list-title .todo-list-marker').getAttribute('data-color'),'red');
+ await smart.getByRole('button',{name:'Cancel',exact:true}).click();
+ await smart.evaluate(()=>window.uiReview.navigate('smart:name: Previous filter\nlist: ToDo/Lists/Personal.md'));
+ await smart.getByText(/This smart list references a list that could not be found/).waitFor();
+ assert.ok(await smart.evaluate(()=>window.uiReview.renameSmartListFixture('ToDo/Relocated/Personal.md','ToDo/Lists/Personal.md')));
+ await listsNav.getByRole('button',{name:'New list',exact:true}).click();
+ await newListName.fill('Default smart icon');
+ await smartListMode.check();
+ await addFilter('important');
+ await smartForm.getByLabel('Important',{exact:true}).selectOption('yes');
+ await newListDialog.getByRole('button',{name:'Create',exact:true}).click();
+ const defaultSidebarIcon = listsNav.getByRole('button',{name:/^Default smart icon ·/}).locator('.todo-list-marker');
+ await defaultSidebarIcon.waitFor();
+ assert.equal(await defaultSidebarIcon.getAttribute('data-icon'),'list');
+ const defaultRow = listsNav.getByRole('button',{name:/^Default smart icon ·/});
+ await defaultRow.click({button:'right'});
+ await smart.getByRole('menuitem',{name:'Move up',exact:true}).click();
+ const orderOf = async name => listsNav.getByRole('button',{name}).evaluate(el =>
+  [...el.parentElement.parentElement.children].indexOf(el.parentElement));
+ assert.ok(await orderOf(/^Default smart icon ·/) < await orderOf(/^Priority ·/));
+ await defaultRow.click({button:'right'});
+ await menuArchive.click();
+ const archiveToggle = listsNav.getByRole('button',{name:'Archived lists',exact:true});
+ const archivePanel = listsNav.locator('.todo-archive-body');
+ await archiveToggle.click();
+ const archivedDefault = archivePanel.getByRole('button',{name:/^Default smart icon ·/});
+ await archivedDefault.click({button:'right'});
+ await menuEdit.click();
+ await smart.getByRole('dialog',{name:'Edit smart list',exact:true}).getByRole('textbox',{name:'List name',exact:true}).fill('Renamed smart icon');
+ await smart.getByRole('button',{name:'Save',exact:true}).click();
+ const archivedRenamed = archivePanel.getByRole('button',{name:/^Renamed smart icon ·/});
+ await archivedRenamed.click({button:'right'});
+ await menuEdit.click();
+ await smart.getByRole('dialog',{name:'Edit smart list',exact:true}).getByRole('textbox',{name:'List name',exact:true}).fill('Default smart icon');
+ await smart.getByRole('button',{name:'Save',exact:true}).click();
+ await archivedDefault.click({button:'right'});
+ await smart.getByRole('menuitem',{name:'Restore list',exact:true}).click();
+ assert.ok(await orderOf(/^Default smart icon ·/) < await orderOf(/^Priority ·/));
+ await defaultRow.click({button:'right'});
+ await menuEdit.click();
+ assert.equal(await smart.locator('.todo-smart-form .todo-list-title .todo-list-marker').getAttribute('data-icon'),'list');
+ await smart.getByRole('button',{name:'Cancel',exact:true}).click();
+ const savedListLeafId = await smart.evaluate(()=>window.uiReview.newNativeLeaf({scope:'smart:name: Default smart icon\nimportant: yes'}));
+ const savedListLeaf = smart.locator('#'+savedListLeafId);
+ await savedListLeaf.getByRole('heading',{name:'Default smart icon',exact:true}).waitFor();
+ await savedListLeaf.getByRole('button',{name:'Display options',exact:true}).click();
+ await smart.getByRole('menuitemcheckbox',{name:'Board',exact:true}).click();
+ await savedListLeaf.locator('.todo-board').waitFor();
+ const renameInLeaf = async name => {
+  await savedListLeaf.getByRole('button',{name:'List actions',exact:true}).click();
+  await menuEdit.click();
+  const dialog = smart.getByRole('dialog',{name:'Edit smart list',exact:true});
+  await dialog.getByRole('textbox',{name:'List name',exact:true}).fill(name);
+  await dialog.getByRole('button',{name:'Save',exact:true}).click();
+  await savedListLeaf.getByRole('heading',{name,exact:true}).waitFor();
+  await savedListLeaf.locator('.todo-board').waitFor();
+ };
+ await renameInLeaf('Layout stays after rename');
+ await renameInLeaf('Default smart icon');
+ await smart.evaluate(id=>window.uiReview.closeNativeLeaf(id),savedListLeafId);
+ await smart.setViewportSize({width:320,height:680});
+ await smart.evaluate(()=>{ document.body.classList.add('is-mobile','is-phone','is-ios'); window.uiReview.navigate('all'); });
+ await smart.getByRole('heading',{name:'All tasks',exact:true}).waitFor();
+ await defaultRow.click();
+ await smart.getByRole('heading',{name:'Default smart icon',exact:true}).waitFor();
+ await smart.getByRole('button',{name:'Task view options',exact:true}).click();
+ const actionMenu = smart.getByRole('dialog',{name:'Actions',exact:true});
+ await actionMenu.getByRole('menuitem',{name:'List actions…',exact:true}).waitFor();
+ assert.equal(await actionMenu.getAttribute('data-separators'),'1','Compact Smart List should separate display and list actions');
+ await smart.keyboard.press('Escape');
+ await actionMenu.waitFor({state:'hidden'});
+ await smart.evaluate(()=>window.uiReview.navigate('all'));
+ await smart.getByRole('heading',{name:'All tasks',exact:true}).waitFor();
+ const regularCount = listsNav.locator('.todo-navigation-lists .todo-navigation-count').first();
+ const smartCount = defaultRow.locator('.todo-navigation-count');
+ const leftCountBox = await regularCount.boundingBox(), rightCountBox = await smartCount.boundingBox();
+ assert.ok(Math.abs(leftCountBox.x+leftCountBox.width-rightCountBox.x-rightCountBox.width)<=1);
+ assert.ok((await defaultRow.boundingBox()).height>=44);
+ await defaultRow.scrollIntoViewIfNeeded();
+ const touch = (type) => defaultRow.evaluate((element,type)=>{
+  const box=element.getBoundingClientRect();
+  // WebKit can dispatch DOM events but may not expose constructible Touch objects.
+  const point={identifier:1,target:element,clientX:box.left+20,clientY:box.top+20};
+  const event=new TouchEvent(type,{bubbles:true,cancelable:true});
+  Object.defineProperties(event,{touches:{value:type==='touchstart'?[point]:[]},changedTouches:{value:[point]}});
+  element.dispatchEvent(event);
+ },type);
+ await touch('touchstart');
+ await smart.clock.runFor(600);
+ await touch('touchend');
+ await menuRemove.waitFor();
+ await menuRemove.click();
+ const confirmation=smart.getByRole('dialog',{name:'Remove "Default smart icon"?',exact:true});
+ await confirmation.getByRole('button',{name:'Cancel',exact:true}).click();
+ await defaultRow.waitFor();
+ await smart.getByRole('heading',{name:'All tasks',exact:true}).waitFor();
+ await smart.setViewportSize({width:1440,height:1000});
+ await smart.evaluate(()=>document.body.classList.remove('is-mobile','is-phone','is-ios'));
+ await defaultRow.click();
+ await smart.getByRole('heading',{name:'Default smart icon',exact:true}).waitFor();
+ const tasksBeforeRemoval=await smart.evaluate(()=>window.uiReview.snapshot().tasks);
+ await smart.getByRole('button',{name:'List actions',exact:true}).click();
+ await menuRemove.click();
+ await confirmation.getByRole('button',{name:'Remove list',exact:true}).click();
+ await defaultSidebarIcon.waitFor({state:'detached'});
+ await smart.getByRole('heading',{name:'All tasks',exact:true}).waitFor();
+ assert.deepEqual(await smart.evaluate(()=>window.uiReview.snapshot().tasks),tasksBeforeRemoval);
+ await smart.evaluate(()=>window.uiReview.closeNavigation());
+ adversarial.smartListRename = {savedFilter:true,appearance:true,missingReference:true,contextMenu:true,longPress:true,keptTasks:true,sharedActions:true,archiveAndReorder:true};
+ adversarial.planning = { followNote:true, myDay:true, deadlinePreserved:true, smartRule:true, savedFilter:true, bulkUndo:true };
+
  await go('today');assert.deepEqual(await rowTitles(),['Overdue multi','Scheduled today']);assert.deepEqual(await smart.locator('.todo-group-heading h2').allTextContents(),['Overdue1','Today1']);
- await go('upcoming');assert.equal(await smart.locator('.todo-task-group[aria-label]').count(),0);assert.equal(await smart.locator('.todo-group-heading h2[id]').count(),2);assert.deepEqual(await rowTitles(),['Scheduled tomorrow','Far future']);assert.equal(await smart.getByRole('button',{name:'Add task on 2030-01-02',exact:true}).count(),1);
+ assert.equal(await smart.locator('[data-task-id="now"] .todo-task-meta').count(),0);
+ assert.equal(await smart.locator('[data-task-id="now"] .todo-task-content').evaluate(el =>
+  document.getElementById(el.getAttribute('aria-describedby'))?.textContent), 'Today');
+ assert.equal(await smart.locator('[data-task-id="late"] .todo-task-meta .todo-date-overdue').count(),1);
+ for (const selector of ['.todo-task-content','.todo-check input','.todo-important']) {
+  const first = smart.locator('[data-task-id="late"] '+selector);
+  const last = smart.locator('[data-task-id="now"] '+selector);
+  await first.press('ArrowDown');
+  assert.ok(await last.evaluate(el=>el===document.activeElement));
+  await smart.keyboard.press('ArrowUp');
+  assert.ok(await first.evaluate(el=>el===document.activeElement));
+  await smart.keyboard.press('End');
+  assert.ok(await last.evaluate(el=>el===document.activeElement));
+  await smart.keyboard.press('Home');
+  assert.ok(await first.evaluate(el=>el===document.activeElement));
+  await smart.keyboard.press('Shift+ArrowDown');
+  assert.ok(await first.evaluate(el=>el===document.activeElement));
+ }
+ adversarial.listKeyboard={crossGroups:true,keepControl:true,modifiedKeysIgnored:true};
+ await smart.evaluate(()=>window.uiReview.patchTask('now',{status:'in-progress'}));
+ await smart.locator('[data-task-id="now"] .todo-progress-mark').waitFor();
+ await smart.getByRole('checkbox',{name:'Complete Scheduled today',exact:true}).click();
+ await smart.locator('[data-task-id="now"]').waitFor({state:'detached'});
+ assert.equal(await smart.getByText('Task completed',{exact:true}).count(),0);
+ assert.equal(await smart.getByRole('button',{name:'Undo',exact:true}).count(),0);
+ assert.equal(await smart.getByRole('button',{name:'Dismiss undo',exact:true}).count(),0);
+ await go('done');
+ await smart.getByRole('checkbox',{name:'Restore Scheduled today',exact:true}).click();
+ await go('today');
+ assert.deepEqual(await rowTitles(),['Overdue multi','Scheduled today']);
+ await go('all');
+ await smart.getByRole('button',{name:'Display options',exact:true}).click();
+ await smart.getByRole('menuitem',{name:'Select tasks',exact:true}).click();
+ await smart.getByRole('checkbox',{name:'Select Overdue multi',exact:true}).check();
+ await smart.getByRole('checkbox',{name:'Select Scheduled today',exact:true}).check();
+ await smart.getByRole('button',{name:'More task actions',exact:true}).click();
+ await smart.getByRole('menuitem',{name:'Complete',exact:true}).click();
+ await smart.waitForFunction(()=>window.uiReview.snapshot().tasks.filter(task=>['late','now'].includes(task.id)).every(task=>task.status==='done'));
+ assert.equal(await smart.locator('.todo-undo-toast').count(),0);
+ assert.equal(await smart.getByText('No changes needed.',{exact:true}).count(),0);
+ await go('done');
+ for (const name of ['Overdue multi','Scheduled today']) {
+  await smart.getByRole('checkbox',{name:'Restore '+name,exact:true}).click();
+ }
+ await smart.evaluate(()=>window.uiReview.navigate('ToDo/Lists/Personal.md'));
+ await smart.getByRole('heading',{name:'Personal',exact:true}).waitFor();
+ const memberships = smart.locator('[data-task-id="late"] .todo-task-meta > span:not(.todo-visually-hidden, .todo-date-overdue)');
+ assert.deepEqual(await memberships.allTextContents(), ['School']);
+ await go('upcoming');assert.equal(await smart.locator('.todo-task-meta').count(),0);assert.equal(await smart.locator('.todo-task-group[aria-label]').count(),0);assert.equal(await smart.locator('.todo-group-heading h2[id]').count(),2);assert.deepEqual(await rowTitles(),['Scheduled tomorrow','Far future']);assert.equal(await smart.getByRole('button',{name:'Add task on 2030-01-02',exact:true}).count(),1);
  await smart.getByRole('button',{name:'Add task on 2030-01-02',exact:true}).click();assert.equal(await readDate(smart),'2030-01-02');await cancelQuick(smart);
  await go('inbox');assert.deepEqual(await rowTitles(),['Scheduled today','Scheduled tomorrow','Far future','Undated inbox']);
  await go('important');assert.deepEqual(await rowTitles(),['Overdue multi','Scheduled tomorrow']);
@@ -231,7 +708,7 @@ try{
  await smart.getByRole('checkbox',{name:'Complete Created important',exact:true}).click();await go('done');await smart.getByRole('checkbox',{name:'Restore Created important',exact:true}).click();await go('important');await smart.getByRole('button',{name:'Created important',exact:true}).waitFor();assert.equal(await smart.evaluate(()=>window.uiReview.snapshot().tasks.length),7);
  await go('today');await smart.clock.setSystemTime(new Date(2026,10,9,0,1));await smart.clock.runFor(30_000);await smart.getByRole('button',{name:'Scheduled tomorrow',exact:true}).waitFor();assert.deepEqual(await rowTitles(),['Renamed important task','Scheduled today','Scheduled tomorrow']);
  for(const theme of ['dark','light']){await smart.evaluate(theme=>document.body.className='theme-'+theme+' is-mobile is-phone is-ios',theme);await smart.setViewportSize({width:320,height:844});await go('all');const dimensions=await smart.locator('.todo-important').evaluateAll(elements=>elements.map(el=>({width:el.getBoundingClientRect().width,height:el.getBoundingClientRect().height})));assert.ok(dimensions.every(box=>box.width>=44&&box.height>=44));assert.equal(await smart.evaluate(()=>document.documentElement.scrollWidth),320);await smart.screenshot({path:join(artifactDir,'smart-views-'+theme+'-320.png'),fullPage:true});}
- adversarial.smartViews={grouping:true,inbox:true,importantKeyboardAndUndo:true,importantOnlyAttribute:true,ownDraftMetadataWithoutWarning:true,autosaveAcrossNavigation:true,quickAddContextAndPreservation:true,completionRestoreSameTask:true,midnightRefresh:true,mobileTargetsAndNoOverflow:true};
+ adversarial.smartViews={contextMetadata:true,completionWithoutPopup:true,batchCompletionWithoutPopup:true,grouping:true,inbox:true,importantKeyboardAndUndo:true,importantOnlyAttribute:true,ownDraftMetadataWithoutWarning:true,autosaveAcrossNavigation:true,quickAddContextAndPreservation:true,completionRestoreSameTask:true,midnightRefresh:true,mobileTargetsAndNoOverflow:true};
  await smart.setViewportSize({width:1440,height:1000});
  await smart.evaluate(()=>{document.body.className='theme-dark';window.uiReview.navigate('note:Topic.md');window.uiReview.patchTask('far',{related:['Topic.md']});});
  await smart.getByRole('heading',{name:'Tasks for Topic'}).waitFor();
@@ -259,12 +736,15 @@ try{
  await leaf.getByRole('button',{name:'Display options',exact:true}).click();
  await smart.getByRole('menuitemcheckbox',{name:'Calendar',exact:true}).click();
  await leaf.locator('.todo-planner-grid').waitFor();
- await leaf.getByRole('button',{name:/^Show month,/}).click();
+ await leaf.getByRole('button',{name:'Calendar view: Month',exact:true}).click();
+ await smart.getByRole('menuitemcheckbox',{name:'Week',exact:true}).click();
+ await leaf.getByRole('button',{name:'Calendar view: Week',exact:true}).click();
+ await smart.getByRole('menuitemcheckbox',{name:'Month',exact:true}).click();
  await smart.evaluate(id=>window.uiReview.closeNativeLeaf(id),preferenceLeaf);
  const reopened=await smart.evaluate(()=>window.uiReview.newNativeLeaf({scope:'all'}));
  const calendar=smart.locator('#'+reopened);
  await calendar.evaluate(el=>el.classList.add('fixture-wide'));
- await calendar.getByRole('button',{name:/^Show week,/}).waitFor();
+ await calendar.getByRole('button',{name:'Calendar view: Month',exact:true}).waitFor();
  const target=calendar.locator('[data-date="2026-11-12"]').locator('..');
  await calendar.locator('.todo-planner-task').filter({hasText:'Scheduled today'}).dragTo(target);
  await smart.waitForFunction(()=>window.uiReview.snapshot().tasks.find(task=>task.id==='now').due==='2026-11-12');
@@ -276,22 +756,179 @@ try{
  const input=smart.locator('.todo-quick-add').getByRole('textbox',{name:'Task name',exact:true});
  for (const [title,due] of [['Call QA next Friday','2026-11-20'],['Poslat QA zítra','2026-11-10']]) {
   await input.fill(title);
-  await smart.getByRole('button',{name:/^Use /}).click();
+  if (title.startsWith('Call')) {
+   await input.press('ArrowDown');
+   assert.ok(await smart.locator('.todo-capture-suggestion').evaluate(el=>document.activeElement===el));
+   await smart.keyboard.press('Enter');
+  } else await smart.locator('.todo-capture-suggestion').click();
+  assert.ok(await input.evaluate(el=>document.activeElement===el));
   assert.equal(await input.inputValue(),title.slice(0,title.lastIndexOf(' QA')+3));
   await smart.getByRole('button',{name:'Add',exact:true}).click();
   await smart.waitForFunction(([name,due])=>window.uiReview.snapshot().tasks.some(task=>task.title===name && task.due===due),[title.slice(0,title.lastIndexOf(' QA')+3),due]);
   await smart.getByRole('button',{name:'Add task',exact:true}).click();
  }
+ await input.dispatchEvent('compositionstart', { data: '' });
+ await input.fill('Finish IME tomorrow');
+ assert.equal(await smart.locator('.todo-capture-suggestion').count(),0);
+ await input.press('Enter');
+ assert.equal(await input.inputValue(),'Finish IME tomorrow');
+ assert.ok(await smart.evaluate(()=>!window.uiReview.snapshot().tasks.some(task=>task.title==='Finish IME tomorrow')));
+ await input.dispatchEvent('compositionend', { data: 'tomorrow' });
+ await smart.locator('.todo-capture-suggestion').waitFor();
+ await input.fill('Zavolat zítra v 15:00');
+ assert.equal(await smart.locator('.todo-capture-suggestion').count(),0);
+ await input.press('Enter');
+ await smart.waitForFunction(()=>window.uiReview.snapshot().tasks.some(task=>task.title==='Zavolat zítra v 15:00' && !task.due));
+ await smart.getByRole('button',{name:'Add task',exact:true}).click();
  await input.fill('Leave tomorrow at 9');
- assert.equal(await smart.getByRole('button',{name:/^Use /}).count(),0);
+ assert.equal(await smart.locator('.todo-capture-suggestion').count(),0);
  await smart.getByRole('button',{name:'Add',exact:true}).click();
  await smart.waitForFunction(()=>window.uiReview.snapshot().tasks.some(task=>task.title==='Leave tomorrow at 9' && !task.due));
- adversarial.quickCapture={english:true,czech:true,literalTime:true};
+ const globalQuickAdd = smart.getByRole('dialog',{name:'Quick add task',exact:true});
+ await smart.evaluate(()=>window.openFixtureQuickAdd());
+ const globalInput = globalQuickAdd.getByRole('textbox',{name:'Task name',exact:true});
+ await globalInput.fill('In-flight global Quick Add');
+ await smart.evaluate(()=>window.uiReview.holdCreate());
+ await globalInput.press('Control+Enter');
+ await smart.waitForFunction(()=>document.querySelector('.todo-quick-add-modal .todo-quick-title')?.readOnly);
+ await smart.keyboard.press('Escape');
+ assert.equal(await globalQuickAdd.count(), 1, 'Normal dismissal stays blocked while saving');
+ await smart.evaluate(()=>window.shutdownFixtureQuickAdd());
+ await globalQuickAdd.waitFor({state:'detached'});
+ await smart.evaluate(()=>window.openFixtureQuickAdd());
+ await globalInput.fill('New Quick Add draft');
+ await smart.evaluate(()=>window.uiReview.releaseCreate());
+ await smart.waitForFunction(()=>window.uiReview.snapshot().tasks.some(task=>task.title==='In-flight global Quick Add'));
+ assert.equal(await globalInput.inputValue(), 'New Quick Add draft');
+ await smart.evaluate(()=>window.shutdownFixtureQuickAdd());
+ await globalQuickAdd.waitFor({state:'detached'});
+ adversarial.quickCapture={english:true,czech:true,literalTime:true,shutdownDuringSave:true};
+ await go('all');
+ await smart.evaluate(()=>window.uiReview.replaceTasks([]));
+ const firstAction = smart.getByRole('button',{name:'Create your first task'});
+ await firstAction.waitFor();
+ for (const width of [1100, 320]) {
+  await smart.setViewportSize({width,height:820});
+  await smart.evaluate(width=>document.body.className=width===320?'theme-dark is-mobile is-phone is-ios':'theme-light',width);
+  await smart.screenshot({path:join(artifactDir,'first-task-'+width+'.png')});
+  await firstAction.click();
+  assert.ok(await input.evaluate(el=>el===document.activeElement));
+  await input.fill('Zavolat zítra');
+  await smart.locator('.todo-capture-suggestion').waitFor();
+  await smart.screenshot({path:join(artifactDir,'first-suggestion-'+width+'.png')});
+  assert.equal(await smart.evaluate(()=>document.documentElement.scrollWidth),width);
+  await input.fill('');
+  await smart.keyboard.press('Escape');
+  await firstAction.waitFor();
+  assert.ok(await firstAction.evaluate(button=>button===document.activeElement), 'Cancel restores the first-task button');
+  assert.equal(await smart.evaluate(()=>window.uiReview.snapshot().tasks.length),0);
+ }
+ adversarial.firstTask={keyboardFocus:true,cancelWithoutWrites:true};
+ await firstAction.click();
+ await input.fill('Batch one');
+ await smart.evaluate(()=>window.uiReview.holdCreate());
+ await input.press('Control+Enter');
+ await input.press('Control+Enter');
+ assert.equal(await input.inputValue(),'Batch one');
+ assert.ok(await input.evaluate(el=>el.readOnly));
+ await smart.evaluate(()=>window.uiReview.releaseCreate());
+ await smart.waitForFunction(title=>document.querySelector('.todo-quick-title')?.value==='' && window.uiReview.snapshot().tasks.some(task=>task.title===title), 'Batch one');
+ assert.equal(await smart.locator('.todo-quick-add').getByText(/^\d+ added$/).count(),0);
+ assert.equal(await input.inputValue(),'');
+ assert.ok(await input.evaluate(el=>document.activeElement===el));
+ await input.fill('Batch two');
+ await smart.evaluate(()=>window.uiReview.failNextCreate());
+ await input.press('Control+Enter');
+ await smart.getByText('Simulated creation failure',{exact:true}).waitFor();
+ assert.equal(await input.inputValue(),'Batch two');
+ assert.equal(await smart.evaluate(()=>window.uiReview.snapshot().tasks.length),1);
+ assert.equal(await smart.getByRole('button',{name:'Add & continue',exact:true}).count(),0);
+ await smart.evaluate(()=>window.uiReview.setKeepAdding(true));
+ await smart.getByRole('button',{name:/^Due date/}).click();
+ await smart.getByRole('menuitem',{name:'Choose due date…',exact:true}).click();
+ await smart.getByRole('dialog',{name:'Choose due date',exact:true}).locator('[data-date="2026-11-12"]').click();
+ await smart.getByRole('button',{name:/^Due date/}).click();
+ await smart.getByRole('menuitem',{name:'Choose planned date…',exact:true}).click();
+ await smart.getByRole('dialog',{name:'Choose planned date',exact:true}).locator('[data-date="2026-11-10"]').click();
+ await smart.locator('.todo-quick-add .todo-date-action').getByText(/Plan: /).waitFor();
+ await smart.getByRole('button',{name:'Add',exact:true}).click();
+ await smart.waitForFunction(title=>document.querySelector('.todo-quick-title')?.value==='' && window.uiReview.snapshot().tasks.some(task=>task.title===title), 'Batch two');
+ assert.equal(await smart.locator('.todo-quick-add').getByText(/^\d+ added$/).count(),0);
+ const batchTwo = await smart.evaluate(()=>window.uiReview.snapshot().tasks.find(t=>t.title==='Batch two'));
+ assert.equal(batchTwo.due,'2026-11-12');
+ assert.equal(batchTwo.todoPlanned,'2026-11-10');
+ await smart.getByRole('button',{name:/^Due date/}).click();
+ await smart.getByRole('menuitem',{name:'Clear planned date',exact:true}).click();
+ await smart.evaluate(()=>window.uiReview.setKeepAdding(false));
+ await input.fill('Batch three');
+ await smart.screenshot({path:join(artifactDir,'series-320.png')});
+ await input.press('Enter');
+ await input.waitFor({state:'detached'});
+ assert.deepEqual(await smart.evaluate(()=>window.uiReview.snapshot().tasks.map(t=>t.title)),['Batch one','Batch two','Batch three']);
+ adversarial.series={duplicateGuard:true,retry:true,plainEnter:true};
+ await smart.setViewportSize({width:1100,height:820});
+ await smart.evaluate(()=>{ document.body.className='theme-light'; window.uiReview.navigate('ToDo/Lists/Personal.md'); });
+ await smart.getByRole('heading',{name:'Personal',exact:true}).waitFor();
+ await smart.getByRole('button',{name:'Display options',exact:true}).click();
+ await smart.getByRole('menuitemcheckbox',{name:'Board',exact:true}).click();
+ await smart.getByRole('button',{name:'Add task to In progress',exact:true}).click();
+ await input.fill('Board series');
+ await input.press('Control+Enter');
+ await smart.waitForFunction(title=>document.querySelector('.todo-quick-title')?.value==='' && window.uiReview.snapshot().tasks.some(task=>task.title===title), 'Board series');
+ assert.equal(await smart.locator('.todo-quick-add').getByText(/^\d+ added$/).count(),0);
+ await input.fill('Second board task');
+ await smart.screenshot({path:join(artifactDir,'board-series.png')});
+ await input.press('Enter');
+ await input.waitFor({state:'detached'});
+ assert.equal(await smart.locator('.todo-board-column[data-status="in-progress"] .todo-board-card').count(),2);
+ await smart.getByRole('button',{name:'Add task to To do',exact:true}).click();
+ await input.fill('Next step');
+ await input.press('Enter');
+ await input.waitFor({state:'detached'});
+ const boardTasks = await smart.evaluate(()=>window.uiReview.snapshot().tasks.filter(task=>task.lists.includes('ToDo/Lists/Personal.md')));
+ assert.deepEqual(boardTasks.map(task=>task.status),['in-progress','in-progress','open']);
+ adversarial.boardCreation={series:true,list:true,status:true};
+ await smart.getByRole('button',{name:'Add task to To do',exact:true}).click();
+ await input.fill('Keep selected date tomorrow');
+ await smart.getByRole('button',{name:/^Due date/}).click();
+ await smart.getByRole('menuitem',{name:'Due today',exact:true}).click();
+ await smart.getByRole('button',{name:/^(?:Set due date|Replace due date)/}).waitFor();
+ await input.press('Control+Enter');
+ await smart.waitForFunction(title=>document.querySelector('.todo-quick-title')?.value==='' && window.uiReview.snapshot().tasks.some(task=>task.title===title), 'Keep selected date tomorrow');
+ assert.equal(await smart.locator('.todo-quick-add').getByText(/^\d+ added$/).count(),0);
+ assert.equal(await smart.evaluate(()=>window.uiReview.snapshot().tasks.find(t=>t.title==='Keep selected date tomorrow').due),'2026-11-09');
+ await input.fill('Override date tomorrow');
+ await input.press('ArrowDown');
+ await smart.keyboard.press('Enter');
+ assert.equal(await input.inputValue(),'Override date');
+ await input.press('Enter');
+ await input.waitFor({state:'detached'});
+ assert.equal(await smart.evaluate(()=>window.uiReview.snapshot().tasks.find(t=>t.title==='Override date').due),'2026-11-10');
+ adversarial.manualDate={preserve:true,explicitOverride:true};
+ await smart.getByRole('button',{name:'Next step',exact:true}).click({button:'right'});
+ await smart.getByRole('menuitem',{name:'Duplicate task',exact:true}).click();
+ const copyDetail = smart.getByRole('form',{name:'Task details'});
+ const copyName = copyDetail.getByRole('textbox',{name:'Task name'});
+ await copyName.waitFor();
+ assert.equal(await copyName.inputValue(),'Next step (copy)');
+ await copyName.fill('Updated copy');
+ await copyDetail.getByRole('button',{name:'Task actions',exact:true}).click();
+ await smart.getByRole('menuitem',{name:'Duplicate task',exact:true}).click();
+ await smart.waitForFunction(()=>document.querySelector('.todo-detail-title')?.value==='Updated copy (copy)');
+ assert.equal(await smart.evaluate(()=>window.uiReview.snapshot().tasks.filter(t=>t.title==='Next step').length),1);
+ adversarial.duplicate={row:true,detail:true,latestEdit:true};
+ await smart.evaluate(()=>{window.uiReview.replaceTasks([{id:'focus',title:'Review draft',path:'Focus.md',status:'open',lists:[],related:[],important:true}]);window.mountEmbeddedFixtures('smart');});
+ const embed = smart.locator('.todo-embed-list');
+ await embed.getByRole('button',{name:'Review draft',exact:true}).waitFor();
+ await embed.getByRole('button',{name:'Important: Review draft',exact:true}).click();
+ await smart.getByText('No open tasks',{exact:true}).waitFor();
+ adversarial.planning.dynamicBlock=true;
  await smartContext.close();
  }
  if (!focusSettings && !focusReschedule && !focusConsistency) for (const compact of [false,true]) {
-  const context=await browser.newContext({viewport:{width:compact?320:1440,height:900},hasTouch:compact,isMobile:compact});
+  const context=await browser.newContext({locale:'en-GB',viewport:{width:compact?320:1440,height:900},hasTouch:compact,isMobile:compact});
   const page=await context.newPage();
+  await page.clock.setFixedTime(new Date(2026, 10, 10, 12));
   await page.route('**/*',route=>route.abort());
   page.on('pageerror',error=>errors.push(error.message));
   await page.setContent('<!doctype html><html><head><meta name="viewport" content="width=device-width, initial-scale=1"></head><body class="'+(compact?'theme-dark is-mobile is-phone is-ios':'theme-light')+'"><div id="root"></div></body></html>');
@@ -306,7 +943,7 @@ try{
   await context.close();
  }
  if (!focusSettings && !focusEmbedded && !focusConsistency) for (const compact of [false,true]) {
-  const context=await browser.newContext({viewport:{width:compact?320:1100,height:800},hasTouch:compact,isMobile:compact});
+  const context=await browser.newContext({locale:'en-GB',viewport:{width:compact?320:1100,height:800},hasTouch:compact,isMobile:compact});
   const page=await context.newPage();
   await page.clock.setFixedTime(new Date(2026, 10, 9, 12));
   await page.route('**/*',route=>route.abort());
@@ -327,7 +964,7 @@ try{
   {name:'split-light',width:380,theme:'light',touch:false},
   {name:'phone-dark',width:320,theme:'dark',touch:true},
  ]) {
-  const context=await browser.newContext({viewport:{width:size.width,height:850},hasTouch:size.touch,isMobile:size.touch});
+  const context=await browser.newContext({locale:'en-GB',viewport:{width:size.width,height:850},hasTouch:size.touch,isMobile:size.touch});
   const page=await context.newPage();
   await page.clock.setFixedTime(new Date(2026,10,8,12));
   await page.route('**/*',route=>route.abort());
@@ -339,6 +976,6 @@ try{
   catch (error) { await page.screenshot({path:join(artifactDir,size.name+'-consistency-failure.png')}); throw error; }
   await context.close();
  }
-}catch(error){errors.push(error.stack||error.message);}finally{await browser.close();}
+}}catch(error){errors.push(error.stack||error.message);}finally{await browser.close();}
 await writeFile(join(artifactDir,'results.json'),JSON.stringify({runAt:new Date().toISOString(),simulation:true,engine,host:'Obsidian '+hostVersion+' CSS only; host APIs mocked; no native windows launched',findings,checks,adversarial,errors},null,2));
 process.stdout.write(JSON.stringify({artifactDir,findings,checks,adversarial,errors})+'\n');if(errors.length)process.exitCode=1;

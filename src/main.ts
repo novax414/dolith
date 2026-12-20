@@ -12,16 +12,19 @@ import { isMarkdownBody, plainCheckbox } from './domain/noteTaskContext';
 import type { Task } from './domain/task';
 import { isSmartView } from './domain/task';
 import { QuickAddModal } from './ui/QuickAddModal';
+import type { LinkedQuickAddContext } from './ui/QuickAddModal';
 import { DraftRecovery } from './application/DraftRecovery';
 import { renamedRoute } from './ui/renamedRoute';
+import { retargetSavedSmartLists } from './storage/savedSmartLists';
+import { smartListKey } from './domain/listNavigation';
 import { navigationTarget } from './ui/navigationTarget';
-import { Notice, Platform, Plugin, TFile, WorkspaceLeaf, setTooltip } from 'obsidian';
+import { Notice, Platform, Plugin, TFile, WorkspaceLeaf } from 'obsidian';
 import { ObsidianTaskStore } from './storage/obsidianTaskStore';
 import { NavigationView, NAV_TYPE } from './ui/NavigationView';
 import { TodoView, VIEW_TYPE } from './ui/TodoView';
 import { registerMobileFieldVisibility } from './ui/mobileFieldVisibility';
 export default class DolithPlugin extends Plugin {
-	private last = new Map<Window, WorkspaceLeaf>();
+	private last = new WeakMap<Window, WorkspaceLeaf>();
 	onload() {
         if (Platform.isMobile) this.register(registerMobileFieldVisibility(activeDocument));
         const canUseVault = allowsVault(this.app.vault.getName());
@@ -64,25 +67,37 @@ export default class DolithPlugin extends Plugin {
             }).catch((reason: unknown) => new Notice(String(reason)));
             return true;
         }});
+        const smartListChanged = (source: string, next?: string) => {
+            const previous = smartListKey(source);
+            const replacement = next ? smartListKey(next) : 'all';
+            for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
+                if (!(leaf.view instanceof TodoView) || leaf.view.route !== previous) continue;
+                if (previous === replacement) leaf.view.refreshManagedLists();
+                else leaf.view.retargetRoute(replacement);
+            }
+            this.refreshNavigation();
+        };
 		this.registerView(VIEW_TYPE, leaf => new TodoView(leaf, this.app, store, recovery,
-			win => this.toggleNavigation(win), scope => { remember(scope); this.refreshNavigation(); }, initialRoute(), suggestDates));
+			win => this.toggleNavigation(win), scope => { remember(scope); this.refreshNavigation(); }, initialRoute(), suggestDates, smartListChanged));
 		this.registerView(NAV_TYPE, leaf => new NavigationView(leaf, store,
 			() => { const target = this.target(leaf.view.containerEl.win); return target?.view instanceof TodoView ? target.view.route : 'all'; },
-			(scope, win) => this.openTasks(scope, win), () => hiddenSidebar));
+			(scope, win) => this.openTasks(scope, win), () => hiddenSidebar, smartListChanged));
 		this.registerEvent(this.app.workspace.on('active-leaf-change', leaf => {
 			if (leaf?.view instanceof TodoView) { this.last.set(leaf.view.containerEl.win, leaf); remember(leaf.view.route); this.refreshNavigation(); }
 		}));
 		this.registerEvent(this.app.vault.on('rename', (file, oldPath) => {
+			if (!canUseVault) return;
+			const smartListsChanged = retargetSavedSmartLists(this.app, oldPath, file.path);
 			for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE)) {
 				if (!(leaf.view instanceof TodoView)) continue;
 				const route = renamedRoute(leaf.view.route, oldPath, file.path);
 				leaf.view.retargetRoute(route);
 			}
+			if (smartListsChanged) this.refreshNavigation();
 		}));
-		const ribbonAction = this.addRibbonIcon('list-checks', PLUGIN_NAME, () => {
+		this.addRibbonIcon('list-checks', 'Open ' + PLUGIN_NAME, () => {
 			void this.openTasks().then(() => this.showNavigation(activeWindow));
 		});
-		setTooltip(ribbonAction, 'Open ' + PLUGIN_NAME, { placement: 'right', delay: 300 });
         this.addSettingTab(new TodoSettings(this.app, this, view => !hiddenSidebar.includes(view), (view, visible) => {
             if (!this.allowed()) return;
             const updated = visible ? hiddenSidebar.filter(item => item !== view) : [...new Set([...hiddenSidebar, view])];
@@ -104,16 +119,20 @@ export default class DolithPlugin extends Plugin {
             canWrite: () => this.allowed(),
         }));
         let quickAdd: QuickAddModal | undefined;
-        this.register(() => quickAdd?.close());
-        this.addCommand({ id: 'quick-add-task', name: 'Quick add task', callback: () => {
+        this.register(() => quickAdd?.shutdown());
+        const openQuickAdd = (context?: LinkedQuickAddContext) => {
             if (!this.allowed() || quickAdd) return;
-            quickAdd = new QuickAddModal(this.app, store, suggestDates, () => { quickAdd = undefined; });
+            quickAdd = new QuickAddModal(this.app, store, suggestDates, () => { quickAdd = undefined; }, context);
             quickAdd.open();
-        } });
+        };
+        this.addCommand({ id: 'quick-add-task', name: 'Quick add task', callback: () => openQuickAdd() });
         this.addCommand({
             id: 'create-linked-task', name: 'Create linked task',
-            editorCallback: (editor, view) => {
-                if (this.allowed() && view.file) new LinkedTaskModal(this.app, store, view.file, editor.getSelection() || undefined).open();
+            editorCheckCallback: (checking, editor, view) => {
+                const note = view.file;
+                if (!note || !canUseVault || this.app.vault.getAbstractFileByPath(note.path) !== note) return false;
+                if (!checking) openQuickAdd({ note, selection: editor.getSelection() });
+                return true;
             },
         });
         for (const [kind, name] of [['related', 'Show tasks for current note'], ['day', 'Show tasks for this date']] as const) {
@@ -133,7 +152,7 @@ export default class DolithPlugin extends Plugin {
             editorCheckCallback: (checking, editor, view) => {
                 const file = view.file;
                 if (!file || !canUseVault) return false;
-                if (!checking) new InsertTaskListModal(this.app, file, editor, () => view.file === file && view.editor === editor).open();
+                if (!checking) new InsertTaskListModal(this.app, file, editor, () => view.file === file && view.editor === editor, store).open();
                 return true;
             },
         });
@@ -211,6 +230,13 @@ export default class DolithPlugin extends Plugin {
         });
 		this.addCommand({ id: 'open-tasks', name: 'Open task manager', callback: () => this.openTasks() });
 		this.addCommand({ id: 'search-tasks', name: 'Search tasks', callback: () => this.openTasks('search') });
+		for (const [view, name] of [['today', 'Open Today'], ['my-day', 'Open My Day']] as const) {
+			this.addCommand({ id: 'open-' + view, name, callback: () => this.openTasks(view) });
+		}
+		this.registerObsidianProtocolHandler('dolith', params => {
+			if (params.vault !== this.app.vault.getName() || !canUseVault) return;
+			if (params.view === 'today' || params.view === 'my-day') void this.openTasks(params.view);
+		});
 		this.addCommand({ id: 'open-navigation', name: 'Open task navigation', callback: () => this.showNavigation(activeWindow) });
 	}
 	private allowed(): boolean {

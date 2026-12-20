@@ -9,9 +9,10 @@ import type { WeekStart } from '../domain/calendarWeek';
 import { readWeekStart } from './calendarPreferences';
 import type { DataFolderStatus } from '../storage/dataFolder';
 import type { ObsidianTaskStore } from '../storage/obsidianTaskStore';
+import { KEEP_ADDING_KEY } from './taskFormControls';
 import { TASK_TRASH_CONFIRMATION_KEY } from './NativeActions';
 
-export const START_VIEWS = { last: 'Last used', today: 'Today', inbox: 'Inbox', all: 'All tasks' } as const;
+export const START_VIEWS = { last: 'Last used', 'my-day': 'My Day', today: 'Today', inbox: 'Inbox', all: 'All tasks' } as const;
 export type StartView = keyof typeof START_VIEWS;
 interface GeneralSettings {
  start: () => StartView;
@@ -66,6 +67,11 @@ export class TodoSettings extends PluginSettingTab {
     }},
     { name: 'Suggest dates and repeats', desc: 'Offer suggestions when typing task names in English or Czech.', render: (setting: Setting) => {
      setting.addToggle(toggle => toggle.setValue(this.general.suggestions()).onChange(value => this.general.setSuggestions(value)));
+    }},
+    { name: 'Keep Quick Add open', desc: 'After Add, clear the title so you can enter another task.', render: (setting: Setting) => {
+     setting.addToggle(toggle => toggle.setValue(this.app.loadLocalStorage(KEEP_ADDING_KEY) === true).onChange(value => {
+      if (this.general.canWrite()) this.app.saveLocalStorage(KEEP_ADDING_KEY, value);
+     }));
     }},
    ]},
    { type: 'group' as const, heading: 'Sidebar', items: [

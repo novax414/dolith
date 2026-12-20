@@ -4,9 +4,17 @@ import { join } from 'node:path';
 export async function embeddedChecks(page, artifactDir, compact) {
  const width = compact ? 320 : 1440;
  await page.clock.setFixedTime(new Date(2026, 10, 10, 12));
- await page.evaluate(() => window.mountEmbeddedFixtures());
+ const planned = 'Planned \u00b7 Tomorrow';
+ await page.evaluate(() => window.uiReview.patchTask('one', {todoPlanned: '2026-11-11'}));
+ await page.locator('.obsidian-todo-view [data-task-id="one"]').getByText(planned, {exact:true}).waitFor();
+ await page.evaluate(() => window.mountEmbeddedFixtures(undefined, true));
  const project = page.getByRole('region',{name:'Linked tasks'});
- const daily = page.getByRole('region',{name:/Tasks for 9 Nov/});
+ const expectedDate = '9 Nov 2026';
+ const daily = page.getByRole('region',{name:'Tasks for '+expectedDate});
+ await daily.waitFor();
+ const unavailable = page.getByRole('region',{name:'Unavailable list'});
+ await unavailable.getByRole('status').getByText('List unavailable. Use “Insert task list” to choose a list again.',{exact:true}).waitFor();
+ assert.equal(await unavailable.getByRole('checkbox').count(),0,'A missing stable ID must not use a valid path as fallback');
  const task = project.getByRole('checkbox',{name:'Complete Plan a quiet weekend'});
  await task.waitFor();
  await daily.getByRole('checkbox',{name:'Complete Plan a quiet weekend'}).waitFor();
@@ -28,6 +36,10 @@ export async function embeddedChecks(page, artifactDir, compact) {
  });
  assert.deepEqual(shared,[],'Embedded rows must share the main task surface, title style and circle');
  await project.getByText(/Overdue/).waitFor();
+ for (const surface of [project, daily, page.getByRole('region',{name:'Future plans'})]) {
+  await surface.locator('[data-task-id="one"]').getByText(planned, {exact:true}).waitFor();
+ }
+ await page.evaluate(() => window.uiReview.patchTask('one', {todoPlanned: undefined}));
  const star = project.getByRole('button', {name:'Important: Plan a quiet weekend'});
  const dailyStar = daily.getByRole('button', {name:'Important: Plan a quiet weekend'});
  await star.click();
@@ -65,18 +77,12 @@ export async function embeddedChecks(page, artifactDir, compact) {
  }
  await task.focus();
  await task.press('Space');
- await project.getByText('Task completed',{exact:true}).waitFor();
  await task.waitFor({state:'detached'});
  await daily.getByRole('checkbox',{name:'Complete Plan a quiet weekend'}).waitFor({state:'detached'});
  assert.ok(await project.getByRole('button',{name:'Add task',exact:true}).evaluate(el=>el===el.ownerDocument.activeElement));
- await project.getByRole('button',{name:'Undo',exact:true}).click();
- await task.waitFor();
- await task.press('Space');
- const dismiss=project.getByRole('button',{name:'Dismiss confirmation'});
- await dismiss.waitFor();
- await dismiss.focus();
- await dismiss.press('Enter');
- assert.ok(await project.getByRole('button',{name:'Add task',exact:true}).evaluate(el=>el===el.ownerDocument.activeElement));
+ assert.equal(await project.getByText('Task completed',{exact:true}).count(),0);
+ assert.equal(await project.getByRole('button',{name:'Undo',exact:true}).count(),0);
+ assert.equal(await project.getByRole('button',{name:'Dismiss confirmation',exact:true}).count(),0);
  await page.evaluate(()=>window.uiReview.patchTask('one',{status:'open'}));
  await task.waitFor();
  await daily.getByRole('checkbox',{name:'Complete Plan a quiet weekend'}).waitFor();
@@ -96,7 +102,20 @@ export async function embeddedChecks(page, artifactDir, compact) {
  await notes.getByRole('button',{name:'Apply',exact:true}).click();
  await project.getByRole('button',{name:'Set repeat',exact:true}).click();
  await page.getByRole('dialog',{name:'Repeat',exact:true}).getByRole('button',{name:/^Weekly/}).click();
+ await projectInput.press('Control+Enter');
+ await page.waitForFunction(()=>document.querySelector('.todo-embedded .todo-quick-title')?.value==='');
+ assert.equal(await project.getByText(/^\d+ added$/).count(),0);
+ assert.equal(await projectInput.inputValue(), '');
+ assert.ok(await projectInput.evaluate(el=>el===el.ownerDocument.activeElement));
+ await projectInput.fill('Follow-up from note');
  await projectInput.press('Enter');
+ await project.getByRole('button',{name:'Follow-up from note',exact:true}).waitFor();
+ const followUp = await page.evaluate(()=>window.uiReview.snapshot().tasks.find(t=>t.title==='Follow-up from note'));
+ assert.deepEqual(followUp.related, ['Reference.md','Ideas.md']);
+ assert.deepEqual(followUp.lists, ['ToDo/Lists/Personal.md']);
+ assert.equal(followUp.due, '2026-11-10');
+ assert.equal(followUp.important, false);
+ assert.equal(followUp.repeatRule, undefined);
  await project.getByRole('button',{name:'Project from note',exact:true}).waitFor();
  const savedProject = await page.evaluate(()=>window.uiReview.snapshot().tasks.find(t=>t.title==='Project from note'));
  assert.deepEqual(savedProject.related, ['Reference.md','Ideas.md']);
@@ -114,7 +133,7 @@ export async function embeddedChecks(page, artifactDir, compact) {
  await daily.getByRole('button',{name:'Add task',exact:true}).click();
  await dailyInput.fill('Outside daily view');
  await daily.getByRole('button',{name:/^Due date/}).click();
- await actions.getByRole('menuitem',{name:/^Today/}).click();
+ await actions.getByRole('menuitem',{name:'Due today',exact:true}).click();
  await daily.getByRole('button',{name:'Add',exact:true}).click();
  await daily.getByText('Task added outside this list').waitFor();
  assert.equal(await daily.getByRole('button',{name:'Outside daily view',exact:true}).count(),0);
@@ -146,7 +165,7 @@ export async function embeddedChecks(page, artifactDir, compact) {
    window.uiReview.replaceTasks([...snapshot.tasks,{id,path:id+'.md',title,status:'open',lists:[],related:['Reference.md'],due:'2026-11-09'}]);
   }
  });
- await project.getByRole('button',{name:'Show all (11)',exact:true}).waitFor();
+ await project.getByRole('button',{name:'Show all (12)',exact:true}).waitFor();
  await daily.getByRole('button',{name:'Add task',exact:true}).click();
  await dailyInput.fill('ZZZ new task past the preview limit');
  await dailyInput.press('Enter');
@@ -161,18 +180,43 @@ export async function embeddedChecks(page, artifactDir, compact) {
 
  if (compact) assert.equal(await page.evaluate(() => document.documentElement.scrollWidth),width);
  await page.screenshot({path:join(artifactDir,compact?'embedded-compact.png':'embedded-desktop.png'),fullPage:true});
- await project.getByRole('button',{name:'Show all (11)',exact:true}).click();
+ await longTaskCopy();
+ async function longTaskCopy() {
+  await project.getByRole('button',{name:'A'.repeat(180),exact:true}).click({button:'right'});
+  await actions.getByRole('menuitem',{name:'Duplicate task',exact:true}).click();
+  await detail.waitFor();
+  assert.equal(await detail.getByRole('textbox',{name:'Task name'}).inputValue(),'A'.repeat(173)+' (copy)');
+  const copyLeaf = await detail.locator('xpath=ancestor::*[starts-with(@id,"native-leaf-")]').getAttribute('id');
+  await page.evaluate(id=>window.uiReview.closeNativeLeaf(id),copyLeaf);
+ }
+ await project.getByRole('button',{name:'Show all (13)',exact:true}).click();
  await page.getByRole('heading',{name:'Tasks for Reference',exact:true}).waitFor();
  await page.evaluate(()=>window.showInsertTaskList());
  const insert = page.getByRole('dialog',{name:'Insert task list'});
- await insert.getByRole('button',{name:/Scheduled for this date 9 Nov 2026/}).waitFor();
+ await insert.getByRole('button',{name:'Scheduled for this date '+expectedDate}).waitFor();
+ const marker = insert.getByRole('button',{name:'Fixture marked list',exact:true}).locator('.todo-list-marker');
+ await marker.waitFor();
+ assert.equal(await marker.getAttribute('data-icon'),'flask-conical');
+ assert.equal(await marker.getAttribute('data-color'),'teal');
+ assert.equal(await marker.getAttribute('aria-hidden'),'true');
  const option = insert.getByRole('button',{name:'Linked to this note',exact:true});
  assert.ok((await option.boundingBox()).height >= 44);
  await insert.getByRole('button',{name:/Replace task table/}).click();
  await insert.waitFor({state:'hidden'});
  assert.equal(await page.evaluate(()=>window.getFixtureNoteSource()),'Project notes.\n\n'+'\x60\x60\x60todo-task-list\nrelated\n\x60\x60\x60\n');
- return { sharedRows:true, sharedPriority:true, singleContextMenu:true, keyboardCompletion:true, sharedUpdates:true,
-  undo:true, fullComposer:true, bothCreateContexts:true, previewOverflow:true, changedDate:true, cancelFocus:true,
+ await page.evaluate(()=>window.openFixtureLinkedQuickAdd());
+ const linked = page.getByRole('dialog',{name:'Create linked task',exact:true});
+ const linkedTitle = linked.getByRole('textbox',{name:'Task name'});
+ await linkedTitle.waitFor();
+ assert.equal(await linkedTitle.inputValue(),'Linked draft from selection');
+ assert.equal(await linked.getByRole('button',{name:'Choose notes'}).locator('.todo-notes-summary').textContent(),'Reference');
+ await linked.getByRole('button',{name:'Important new task'}).click();
+ await linked.getByRole('button',{name:'Add',exact:true}).click();
+ await linked.waitFor({state:'hidden'});
+ await page.waitForFunction(()=>window.uiReview.snapshot().tasks.some(task=>
+  task.title==='Linked draft from selection' && task.important && task.related.length===1 && task.related[0]==='Folder/Reference.md'));
+ return { linkedQuickAdd:true, customInsertMarker:true, sharedRows:true, sharedPriority:true, singleContextMenu:true, keyboardCompletion:true, sharedUpdates:true, duplicate:true,
+  completionWithoutPopup:true, series:true, fullComposer:true, bothCreateContexts:true, previewOverflow:true, changedDate:true, cancelFocus:true,
   opensDetail:true, longTitles:true, fullList:true, insertDialog:true };
 }
 

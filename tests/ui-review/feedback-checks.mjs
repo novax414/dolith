@@ -7,11 +7,12 @@ export async function feedbackChecks(page, artifactDir){
  await taskContent.click();
  await page.locator('.todo-detail-pane').waitFor();
  const selectedBorder=await task.evaluate(el=>getComputedStyle(el).borderColor);
+ const otherTask=page.locator('.todo-task:not(.is-selected)').first();
+ const unfocusedBorder=await otherTask.evaluate(el=>getComputedStyle(el).borderColor);
  await page.keyboard.press('ArrowDown');
  assert.equal(await taskContent.evaluate(el=>getComputedStyle(el).outlineStyle),'none');
  assert.equal(await task.evaluate(el=>getComputedStyle(el).borderColor),selectedBorder);
- const otherTask=page.locator('.todo-task:not(.is-selected)').first();
- const unfocusedBorder=await otherTask.evaluate(el=>getComputedStyle(el).borderColor);
+ assert.ok(await task.evaluate(el=>el.classList.contains('is-selected')));
  await otherTask.locator('.todo-check input').focus();
  await page.keyboard.press('Tab');
  assert.equal(await otherTask.locator('.todo-task-content').evaluate(el=>el.matches(':focus-visible')),true);

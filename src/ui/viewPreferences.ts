@@ -15,6 +15,7 @@ export interface ViewPreference {
  direction: SortDirection;
  showCompleted: boolean;
  descriptionPreview?: boolean;
+ hideMetadata?: boolean;
  calendarPeriod?: CalendarPeriod;
  overdueRange?: OverdueRange;
 }
@@ -32,6 +33,7 @@ export function readViewPreferences(value: unknown): Map<string, ViewPreference>
   const { direction, showCompleted } = entry;
   if (layout && order && (direction === 'asc' || direction === 'desc') && typeof showCompleted === 'boolean') {
    preferences.set(key, { layout, order, direction, showCompleted,
+    ...('hideMetadata' in entry && entry.hideMetadata === true ? { hideMetadata: true } : {}),
     ...('descriptionPreview' in entry && entry.descriptionPreview === true ? { descriptionPreview: true } : {}),
     ...('calendarPeriod' in entry && (entry.calendarPeriod === 'week' || entry.calendarPeriod === 'month')
      ? { calendarPeriod: entry.calendarPeriod } : {}),

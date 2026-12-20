@@ -14,6 +14,8 @@ export async function boardDragChecks(page, touch) {
  const source = board.locator('[data-status=open] .todo-board-card').first();
  const taskId = await source.locator('.todo-task').getAttribute('data-task-id');
  const target = board.locator('[data-status=in-progress]');
+ // Column creation may have scrolled the source out of the viewport.
+ await source.scrollIntoViewIfNeeded();
  const start = await position(source);
  const menu = page.getByRole('menuitem', {name:'Choose lists…',exact:true});
  const moved = target.locator('[data-task-id="' + taskId + '"]');

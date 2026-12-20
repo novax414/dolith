@@ -1,3 +1,4 @@
+import { isWindowElement } from './windowElement';
 import { beginPointerDrag } from './showTaskDragPreview';
 import type { DragHandlers } from './showTaskDragPreview';
 import { registerTouchDrag } from './registerTouchDrag';
@@ -9,7 +10,7 @@ export function registerRowReorder(root: HTMLElement, move: Move, taskPreview = 
  let pointerCleanup: (() => void) | undefined;
  let marked: HTMLElement | undefined;
  const rowAt = (target: EventTarget | null) => {
-  const row = target instanceof win.Element ? target.closest<HTMLElement>('[data-order-key]') : null;
+  const row = isWindowElement(target, win) ? target.closest<HTMLElement>('[data-order-key]') : null;
   return row?.parentElement === root && (row.hasAttribute('data-list-reorder') || taskPreview) ? row : undefined;
  };
  const dropTarget = (element: EventTarget | null, x: number, y: number) => {
@@ -18,12 +19,12 @@ export function registerRowReorder(root: HTMLElement, move: Move, taskPreview = 
   if (!taskPreview) {
    if (!(element instanceof win.Node) || !root.contains(element)) return undefined;
    const rows = Array.from(root.children).map(child => rowAt(child)).filter(row => row !== undefined);
-   return rows.find(row => y < row.getBoundingClientRect().bottom) ?? rows[rows.length - 1];
+   return rows.find(row => y < row.getBoundingClientRect().bottom) ?? rows.at(-1);
   }
   const bounds = root.getBoundingClientRect();
   const view = root.closest('.obsidian-todo-view');
   if (x < bounds.left || x > bounds.right || y < bounds.bottom || root.parentElement?.nextElementSibling ||
-      !(element instanceof win.Element) || element.closest('.obsidian-todo-view') !== view ||
+      !(isWindowElement(element, win)) || element.closest('.obsidian-todo-view') !== view ||
       element.closest('.todo-detail-pane, .todo-task-group')) return undefined;
   const last = root.lastElementChild;
   return last instanceof win.HTMLElement ? last : undefined;

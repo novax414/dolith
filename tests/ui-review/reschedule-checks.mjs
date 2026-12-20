@@ -42,13 +42,16 @@ export async function rescheduleChecks(page, artifactDir, compact) {
  await mode.waitFor();
  assert.ok(await moveTo.isDisabled());
  assert.equal(await mode.getByRole('checkbox').count(), 4);
- assert.ok(await check('Publish the landing page').evaluate(element=>element===document.activeElement));
+ assert.ok(await mode.evaluate(element=>element===document.activeElement));
+ assert.ok(await mode.getByRole('button',{name:'Clear selection',exact:true}).isDisabled());
  await group('Overdue').getByRole('button',{name:'Select overdue',exact:true}).click();
  assert.ok(await check('Publish the landing page').isChecked());
  assert.ok(await check('Review weekly metrics').isChecked());
  assert.ok(!await check('Check the welcome email').isChecked());
  assert.equal(await mode.getByText('Only the current occurrence moves.',{exact:true}).count(),0);
  await group('Overdue').getByText('In progress',{exact:true}).waitFor();
+ await mode.getByRole('button',{name:'Clear selection',exact:true}).click();
+ assert.ok(!await check('Publish the landing page').isChecked());
  await mode.getByRole('button',{name:'Select all',exact:true}).click();
  await mode.getByText('4 selected',{exact:true}).waitFor();
  await mode.getByRole('button',{name:'Clear selection',exact:true}).click();
@@ -57,12 +60,27 @@ export async function rescheduleChecks(page, artifactDir, compact) {
  if (compact) {
   const width = await page.evaluate(()=>document.documentElement.scrollWidth);
   assert.equal(width,320);
-  const cancel = mode.getByRole('button',{name:'Cancel',exact:true});
+  const cancel = mode.getByRole('button',{name:'More task actions',exact:true});
   const selectAll = mode.getByRole('button',{name:'Select all',exact:true});
   const [primary, secondary, selectBox] = await Promise.all([moveTo.boundingBox(), cancel.boundingBox(), selectAll.boundingBox()]);
   assert.ok(primary.height >= 44 && primary.height === secondary.height && primary.y === secondary.y);
   assert.ok(primary.width > secondary.width && secondary.x + secondary.width < primary.x && primary.x + primary.width <= width);
   assert.ok(selectBox.y + selectBox.height < primary.y);
+  const closeBox = await mode.getByRole('button',{name:'Close selection',exact:true}).boundingBox();
+  const statusBox = await mode.getByText('2 selected',{exact:true}).boundingBox();
+  assert.ok(closeBox.y <= statusBox.y && closeBox.y + closeBox.height >= statusBox.y + statusBox.height);
+  const clearBox = await mode.getByRole('button',{name:'Clear selection',exact:true}).boundingBox();
+  assert.ok(closeBox.width >= 44 && closeBox.height >= 44 && selectBox.height >= 44 && clearBox.height >= 44);
+  assert.ok(statusBox.x + statusBox.width <= selectBox.x && selectBox.x + selectBox.width <= clearBox.x && clearBox.x + clearBox.width <= closeBox.x,
+   'Count, Select all, Clear and Close stay in visual and keyboard order');
+  assert.ok(Math.abs(closeBox.y - selectBox.y) < 1 && Math.abs(closeBox.y - clearBox.y) < 1, 'Selection controls share a row');
+  const selectControl = mode.getByRole('button',{name:'Select all',exact:true});
+  const clearControl = mode.getByRole('button',{name:'Clear selection',exact:true});
+  const closeControl = mode.getByRole('button',{name:'Close selection',exact:true});
+  await selectControl.focus(); await page.keyboard.press('Tab');
+  assert.ok(await clearControl.evaluate(el=>document.activeElement===el));
+  await page.keyboard.press('Tab');
+  assert.ok(await closeControl.evaluate(el=>document.activeElement===el));
   assert.equal(await group('Overdue').getByRole('button',{name:'Clear overdue',exact:true}).evaluate(el=>el.lastChild.textContent),'Clear');
  }
  await page.mouse.move(0,0);
@@ -79,7 +97,7 @@ export async function rescheduleChecks(page, artifactDir, compact) {
  assert.ok(!await check('Publish the landing page').isChecked());
  await receipt.getByRole('button',{name:'Undo',exact:true}).click();
  await page.waitForFunction(()=>window.uiReview.snapshot().tasks.find(task=>task.id==='landing').due==='2026-11-07');
- await mode.getByRole('button',{name:'Cancel',exact:true}).click();
+ await mode.getByRole('button',{name:'Close selection',exact:true}).click();
  assert.ok(await trigger.evaluate(element=>element===document.activeElement));
 
  await openReschedule();
@@ -90,9 +108,18 @@ export async function rescheduleChecks(page, artifactDir, compact) {
  await page.getByText('Task is already scheduled for that date.',{exact:true}).waitFor();
  assert.equal(await receipt.count(),0);
 
+ await openReschedule();
+ await check('Check the welcome email').check();
+ await moveTo.click();
+ await select('Remove due date');
+ await mode.waitFor({state:'detached'});
+ await page.waitForFunction(()=>window.uiReview.snapshot().tasks.find(task=>task.id==='check').due===undefined);
+ await receipt.getByRole('button',{name:'Undo',exact:true}).click();
+ await page.waitForFunction(()=>window.uiReview.snapshot().tasks.find(task=>task.id==='check').due==='2026-11-09');
+
  await layout('Board');
  await openReschedule();
- await mode.getByRole('button',{name:'Cancel',exact:true}).click();
+ await mode.getByRole('button',{name:'Close selection',exact:true}).click();
  await page.locator('.todo-board').waitFor();
  await layout('Calendar');
  await openReschedule();
@@ -111,12 +138,15 @@ export async function rescheduleChecks(page, artifactDir, compact) {
  await page.evaluate(()=>window.uiReview.navigate('all'));
  await layout('Calendar');
  if(!compact) {
+  await page.getByRole('button',{name:'Calendar view: Month',exact:true}).click();
+  await page.getByRole('menuitemcheckbox',{name:'Week',exact:true}).click();
   const weeklyChip = page.locator('.todo-planner-task').filter({hasText:'Check the welcome email'});
   await weeklyChip.dragTo(page.locator('button[data-date="2026-11-13"]').locator('..'));
   await page.waitForFunction(()=>window.uiReview.snapshot().tasks.find(task=>task.id==='check').due==='2026-11-13');
   await receipt.getByRole('button',{name:'Undo',exact:true}).click();
   await page.waitForFunction(()=>window.uiReview.snapshot().tasks.find(task=>task.id==='check').due==='2026-11-09');
-  await page.getByRole('button',{name:/^Show month,/}).click();
+  await page.getByRole('button',{name:'Calendar view: Week',exact:true}).click();
+  await page.getByRole('menuitemcheckbox',{name:'Month',exact:true}).click();
   const chip = page.locator('.todo-planner-task').filter({hasText:'Publish the landing page'});
   await chip.dragTo(page.locator('button[data-date="2026-11-11"]').locator('..'));
   await receipt.getByText(/1 task moved to 11 Nov/).waitFor();
@@ -154,7 +184,7 @@ export async function rescheduleChecks(page, artifactDir, compact) {
   await last.check();
   assert.ok(await last.isChecked());
   await visible();
-  await mode.getByRole('button',{name:'Cancel',exact:true}).click();
+  await mode.getByRole('button',{name:'Close selection',exact:true}).click();
  }
  return {groupSelection:true, keyboardFocus:true, partialMove:true, undo:true, noOp:true, layoutsRestored:true, recurrencePreserved:true,
   ...(compact ? { compactFit:true, stickyMobileActions:true } : { calendarDrag:true, keyboardMenu:true, staleUndoProtected:true })};

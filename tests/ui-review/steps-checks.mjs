@@ -11,7 +11,7 @@ export async function stepsChecks(page, { theme, size, artifactDir, engine }) {
   assert.ok(await detail.evaluate(el => el.scrollWidth <= el.clientWidth + 1));
  };
  assert.deepEqual(await detail.locator('.todo-detail-properties .todo-property-label').allTextContents(),
-  ['Status', 'Due date', 'Repeat', 'Lists', 'Notes']);
+  ['Status', 'Due date', 'Planned for', 'Repeat', 'Lists', 'Notes']);
  const controls = detail.locator('.todo-property-row button.todo-property-action');
  const dimensions = await controls.evaluateAll(buttons => buttons.map(button => [button.getBoundingClientRect().height, getComputedStyle(button).borderRadius]));
  assert.ok(dimensions.length >= 5);
@@ -115,16 +115,51 @@ export async function stepsChecks(page, { theme, size, artifactDir, engine }) {
   await page.emulateMedia({ forcedColors: 'none' });
  }
  await page.evaluate(() => window.uiReview.flush());
+ assert.equal(await steps.locator('.todo-steps-heading .todo-property-label').textContent(),'Steps');
  await capture('step-completed');
- const remove = steps.getByRole('button', { name: /^Remove step Hotový/ });
- const removePosition = await remove.boundingBox();
+ const stepMenu = steps.getByRole('button', { name: /^Step actions: Hotový/ });
+ const beforeHide = await page.evaluate(() => window.uiReview.body('two'));
+ await steps.getByRole('button',{name:'Hide completed',exact:true}).click();
+ assert.equal(await completion.count(),0);
+ const secondCheck = steps.getByRole('checkbox',{name:'Druhý krok',exact:true});
+ await secondCheck.press('Space');
+ const restore = steps.getByRole('button',{name:'Show completed (2)',exact:true});
+ await restore.waitFor();
+ assert.ok(await restore.evaluate(el => el===document.activeElement));
+ await restore.click();
+ await secondCheck.press('Space');
+ await page.evaluate(() => window.uiReview.flush());
+ assert.equal(await page.evaluate(() => window.uiReview.body('two')),beforeHide);
+ const firstStep = steps.locator('.todo-step-name').first();
+ const lastStep = steps.locator('.todo-step-name').last();
+ if (size.width > 700) {
+  await firstStep.dragTo(lastStep);
+  assert.equal(await firstStep.textContent(),'Druhý krok');
+  await lastStep.dragTo(firstStep);
+  await page.evaluate(() => window.uiReview.flush());
+  assert.equal(await page.evaluate(() => window.uiReview.body('two')),beforeHide);
+ }
+ await firstStep.click({button:'right'});
+ assert.equal(await page.getByRole('menuitem',{name:'Move up',exact:true}).count(),0);
+ await page.getByRole('menuitem',{name:'Move down',exact:true}).click();
+ assert.equal(await steps.locator('.todo-step-name').first().textContent(),'Druhý krok');
+ assert.ok(await completion.isChecked());
+ await page.evaluate(() => window.uiReview.flush());
+ const reordered = await page.evaluate(() => window.uiReview.body('two'));
+ assert.ok(reordered.indexOf('Druhý krok') < reordered.indexOf('Hotový krok'));
+ await lastStep.press('Shift+F10');
+ await page.getByRole('menuitem',{name:'Move up',exact:true}).click();
+ await page.evaluate(() => window.uiReview.flush());
+ assert.equal(await page.evaluate(() => window.uiReview.body('two')),beforeHide);
+ const removePosition = await stepMenu.boundingBox();
  await renamed.click();
  await edit.waitFor();
- assert.deepEqual(await remove.boundingBox(), removePosition);
- await remove.click();
+ assert.deepEqual(await stepMenu.boundingBox(), removePosition);
+ await stepMenu.click();
+ await page.getByRole('menuitem',{name:'Remove step',exact:true}).click();
  await edit.waitFor({ state: 'detached' });
  await completion.waitFor({ state: 'detached' });
- assert.equal(await steps.getByRole('button', { name: 'Undo step removal', exact: true }).count(), 0);
+ assert.equal(await steps.getByRole('button', { name: 'Undo step removal', exact: true }).count(), 1);
  await page.evaluate(() => window.uiReview.flush());
  assert.ok(!(await page.evaluate(() => window.uiReview.body('two'))).includes('Hotový krok'));
  await stepAction.click();
@@ -180,10 +215,16 @@ export async function stepsChecks(page, { theme, size, artifactDir, engine }) {
  await description.fill('');
  await detail.getByRole('textbox', { name: 'Task name', exact: true }).click();
  await verifyOverflow();
- const gaps = await detail.locator('.todo-property-row').evaluateAll(rows => rows.map(row => {
+ const aligned = await steps.locator('.todo-steps-heading').evaluate(row => {
+  const [label, add] = Array.from(row.children, child => child.getBoundingClientRect());
+  return Math.abs(add.right - row.getBoundingClientRect().right) < 1 &&
+   Math.abs(label.top + label.height / 2 - add.top - add.height / 2) < 1;
+ });
+ assert.ok(aligned, 'Steps and Add step should share a center line with the action at the trailing edge');
+ const gaps = await detail.locator('.todo-detail-properties .todo-property-row').evaluateAll(rows => rows.map(row => {
   const [label, value] = row.children;
   return value.getBoundingClientRect().left - label.getBoundingClientRect().right;
  }));
  assert.ok(gaps.every(gap => Math.abs(gap - 10) < .5), JSON.stringify(gaps));
- return { stepCreateEditCancelToggleRemove: true, inlineMarker: true, centeredCheckboxAndKeyboardFocus: true, consistentPropertyControls: true };
+ return { stepCreateEditCancelToggleRemove: true, reorder:true, hideCompleted:true, inlineMarker: true, centeredCheckboxAndKeyboardFocus: true, consistentPropertyControls: true };
 }

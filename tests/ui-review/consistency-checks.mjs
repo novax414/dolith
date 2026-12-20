@@ -52,6 +52,11 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  await form.waitFor();
  await square(form.getByRole('button',{name:'Cancel new task',exact:true}));
  await form.getByRole('button',{name:/Due date.*12 Nov/}).waitFor();
+ await page.keyboard.press('Escape');
+ await plus.waitFor();
+ assert.ok(await plus.evaluate(button=>button===document.activeElement), 'Cancel restores the date-group Add button');
+ await plus.press('Enter');
+ await form.waitFor();
  const pickerBounds = async (dialog, {top = 0, height = page.viewportSize().height, gap = 18} = {}) => {
   const box = await dialog.boundingBox();
   assert.ok(box.y >= top + gap - 1 && box.y + box.height <= top + height - gap + 1, JSON.stringify(box));
@@ -145,6 +150,11 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  assert.ok(Math.abs(add.y + add.height / 2 - note.y - note.height / 2) < 1);
  assert.ok(add.x >= track.x + track.width - 1 && add.x + add.width <= page.viewportSize().width + 1);
  await screenshot('composer');
+ await go('today','Today');
+ await form.getByRole('status').filter({hasText:'Draft from Upcoming'}).waitFor();
+ assert.equal(await form.getByRole('textbox',{name:'Task name'}).inputValue(),'Plan the next release');
+ await form.getByRole('button',{name:/Due date.*12 Nov/}).waitFor();
+ await screenshot('composer-retained');
  await form.getByRole('button',{name:'Cancel new task',exact:true}).click();
 
  await page.evaluate(() => window.uiReview.openNavigation());
@@ -174,6 +184,7 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  assert.equal(await results.first().textContent(), 'Markdown in the title');
  assert.ok(await results.count() > 1, 'Also shows description matches');
  await searchBox.clear();
+ const clearSearchFilter = page.getByRole('button',{name:'Clear status filter',exact:true});
  const statusFilter = page.locator('.todo-view-controls').getByRole('button',{name:/^Status: /});
  if (width <= 420) {
   const checkSearchRow = async () => {
@@ -194,6 +205,10 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  await page.getByRole('button',{name:'Archived synthetic task',exact:true}).waitFor();
  await fit('.todo-view-controls :is(input,button)');
  await screenshot('search');
+ await searchBox.fill('unmatched synthetic title');
+ await clearSearchFilter.press('Enter');
+ assert.ok(await searchBox.evaluate(input=>input===document.activeElement), 'Clearing the status keeps focus in Search');
+ assert.equal(await searchBox.inputValue(),'unmatched synthetic title');
 
  const compact = width <= 480;
  const verifyAddHeader = async name => {
@@ -223,11 +238,64 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  await go('all','All tasks');
  await fit('.todo-header button');
  const display=page.getByRole('button',{name:compact?'Task view options':'Display options',exact:true});
+ const checkMenuHeading = async (label, firstOption) => {
+  const menu = page.getByRole('menu');
+  const title = menu.locator('.dolith-menu-heading');
+  assert.equal(await title.textContent(), label);
+  assert.equal(await menu.getByRole('menuitem', {name:label,exact:true}).count(), 0);
+  const titleStyle = await title.evaluate(el=>({font:parseFloat(getComputedStyle(el).fontSize),space:parseFloat(getComputedStyle(el).paddingBottom)}));
+  const optionSize = await menu.getByRole('menuitemcheckbox',{name:firstOption,exact:true}).evaluate(el=>parseFloat(getComputedStyle(el).fontSize));
+  assert.ok(titleStyle.font>=11 && titleStyle.font<optionSize && titleStyle.space>0, JSON.stringify({titleStyle,optionSize}));
+ };
  const openLayout = async () => {
   await display.click();
   if(compact) await page.getByRole('menuitem',{name:/^View · /}).click();
  };
+ await openLayout();
+ await checkMenuHeading('View layout','List');
+ await screenshot('view-layout-menu');
+ await page.keyboard.press('Escape');
+ if(compact) {
+  await display.click();
+  await page.getByRole('menuitem',{name:/^Sort /}).click();
+ } else await page.getByRole('button',{name:/^Sort:/}).click();
+ await checkMenuHeading('Sort by','Title');
+ await screenshot('sort-by-menu');
+ await page.keyboard.press('Escape');
  await verifyAddHeader('Add task');
+ const metadata = page.getByRole('menuitemcheckbox',{name:'Show metadata',exact:true});
+ const sample = page.locator('.todo-task-list .todo-task').filter({hasText:'Go for a walk'}).first();
+ const meta = page.locator('.todo-task-list .todo-task-meta');
+ await meta.first().waitFor({state:'attached'});
+ await openLayout();
+ assert.equal(await metadata.getAttribute('aria-checked'),'true');
+ await metadata.click();
+ await meta.first().waitFor({state:'detached'});
+ await screenshot('without-metadata');
+ const openSort = async name => {
+  if (compact) {
+   await display.click();
+   await page.getByRole('menuitem',{name:'Sort · '+name,exact:true}).click();
+  } else {
+   await page.getByRole('button',{name:new RegExp('^Sort: '+name)}).click();
+  }
+ };
+ const compactGap=await sample.evaluate(el=>getComputedStyle(el.closest('.todo-task-group')).rowGap);
+ await openSort('Due date');
+ await page.getByRole('menuitemcheckbox',{name:'Manual order',exact:true}).click();
+ const manualGroup=page.locator('.todo-manual-group').first();
+ await manualGroup.waitFor();
+ assert.equal(await manualGroup.evaluate(el=>getComputedStyle(el).rowGap),compactGap);
+ await openSort('Manual order');
+ await page.getByRole('menuitemcheckbox',{name:'Due date',exact:true}).click();
+ await manualGroup.waitFor({state:'detached'});
+ await openLayout();
+ await page.getByRole('menuitemcheckbox',{name:'Show description preview',exact:true}).click();
+ await sample.locator('.todo-task-description-preview').waitFor();
+ await fit('.todo-task .todo-task-description-preview');
+ await openLayout();
+ await page.getByRole('menuitem',{name:'Reset view options',exact:true}).click();
+ await meta.first().waitFor({state:'attached'});
  if(compact){
   await screenshot('compact-header');
   await openLayout();
@@ -270,6 +338,32 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  await column.waitFor();
  if (touch) assert.ok((await column.boundingBox()).width>=238,'Board should use the available room for task names');
  await screenshot('board');
+ for (const status of ['To do','In progress']) {
+  const create = page.getByRole('button',{name:'Add task to '+status,exact:true});
+  await square(create);
+  await create.click();
+  assert.equal(await page.locator('.todo-new-status').textContent(),status);
+  assert.equal(await page.locator('.todo-new-status').evaluate(el=>el.getBoundingClientRect().height > 1),status==='In progress');
+  const alignment = await create.evaluate(el=>{
+   const column = el.closest('.todo-board-column');
+   const count = column.querySelector('.todo-board-count').getBoundingClientRect();
+   const cards = column.querySelector('.todo-board-cards').getBoundingClientRect();
+   const button = el.getBoundingClientRect();
+   return { rightOffset:cards.right-button.right, countGap:button.left-count.right };
+  });
+  assert.ok(Math.abs(alignment.rightOffset) <= 1, JSON.stringify(alignment));
+  assert.ok(alignment.countGap >= 8, JSON.stringify(alignment));
+  assert.ok(await page.locator('.todo-quick-title').evaluate(el=>el===document.activeElement));
+  await page.keyboard.press('Escape');
+ }
+ assert.equal(await page.getByRole('button',{name:'Add task to Done'}).count(),0);
+ const countOffsets = await page.locator('.todo-board-column').evaluateAll(columns=>columns.map(column=>{
+  const cards = column.querySelector('.todo-board-cards').getBoundingClientRect();
+  const count = column.querySelector('.todo-board-count').getBoundingClientRect();
+  return cards.right-count.right;
+ }));
+ assert.ok(countOffsets.slice(0,2).every(offset=>offset >= 44 && Math.abs(offset - countOffsets[0]) <= 1), JSON.stringify(countOffsets));
+ assert.ok(countOffsets[2] >= 4 && countOffsets[2] <= 8, JSON.stringify(countOffsets));
  await boardDragChecks(page,touch);
 
  await layout('Calendar');
@@ -277,25 +371,55 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  const day = date => calendar.locator('button[data-date="' + date + '"]');
  const verifyCalendarFrame = async () => {
   const edges = await calendar.evaluate(grid=>{
-   const style = getComputedStyle(grid);
-   const fields = ['borderStartStartRadius','borderStartEndRadius','borderEndStartRadius','borderEndEndRadius'];
-   const cells = [...grid.children];
+   const style = getComputedStyle(grid.closest('.todo-planner-frame'));
+    const cell = getComputedStyle(grid.firstElementChild);
    return {
-    frame: [style.borderTopWidth, style.borderRightWidth, style.borderBottomWidth, style.borderLeftWidth],
-    corners: [cells[0],cells[6],cells.at(-7),cells.at(-1)].map((cell,index)=>{
-     const name = fields[index];
-     return [parseFloat(style[name]), parseFloat(getComputedStyle(cell.querySelector('button'))[name])];
-    }),
+    selectedRadius:parseFloat(getComputedStyle(grid.querySelector('.todo-planner-day'),'::after').borderRadius),
+    selectedInset:getComputedStyle(grid.querySelector('.todo-planner-day'),'::after').inset,
+    month:grid.closest('[data-period]').dataset.period==='month',
+    frame:style.borderTopWidth, outerRadius:parseFloat(style.borderRadius),
+    cellRadius:parseFloat(cell.borderRadius), verticalRule:cell.borderInlineEndWidth,
+    calendarWidth:grid.scrollWidth-grid.clientWidth,
    };
   });
-  assert.deepEqual(edges.frame,['1px','1px','1px','1px']);
-  assert.ok(edges.corners.every(([outer,inner])=>outer>1 && inner===outer-1),JSON.stringify(edges));
+  assert.equal(edges.calendarWidth,0);
+  assert.equal(edges.selectedInset,'0px');
+  assert.equal(edges.selectedRadius,edges.month?edges.outerRadius:edges.cellRadius);
+  assert.equal(edges.verticalRule,edges.month?'1px':'0px');
+  if (edges.month) assert.ok(edges.frame==='1px' && edges.outerRadius>1,JSON.stringify(edges));
+  else assert.ok(edges.frame==='0px' && edges.cellRadius>1,JSON.stringify(edges));
  };
  const monthbar=page.locator('.todo-planner-monthbar');
  const period=monthbar.locator('.todo-planner-period-label');
- const expand=monthbar.getByRole('button',{name:/^Show month,/});
- const collapse=monthbar.getByRole('button',{name:/^Show week,/});
+ const mode = value=>monthbar.getByRole('button',{name:'Calendar view: '+value,exact:true});
+ const periodToggle=monthbar.getByRole('button',{name:/^Calendar view:/});
+ const verifyPeriodNav = async (rows = 1) => {
+  const geometry = await monthbar.evaluate((bar, maxRows) => {
+   const title = bar.querySelector('.todo-planner-period-label');
+   const label = title.getBoundingClientRect();
+   const arrows = [...bar.querySelectorAll('.todo-planner-month-arrows button')].map(button=>button.getBoundingClientRect());
+   const today = bar.querySelector('.todo-planner-period-nav .todo-planner-today').getBoundingClientRect();
+   const actions = [...bar.querySelectorAll('.todo-planner-month-actions button')].map(button=>button.getBoundingClientRect());
+   const see = r => r.width > 0 && r.left >= 0 && r.right <= innerWidth + 1;
+   const overlap = (a,b) => a.left < b.right - 1 && a.right > b.left + 1 && a.top < b.bottom - 1 && a.bottom > b.top + 1;
+   const aligned = r => Math.abs(r.top + r.height / 2 - label.top - label.height / 2) < 1;
+   return { gap: arrows[0].left - label.right, aligned: arrows.every(aligned),
+    todayNear: aligned(today) && today.left - arrows[1].right >= 0 && today.left - arrows[1].right <= 12,
+    fit: title.scrollWidth <= title.clientWidth + 1 && title.getBoundingClientRect().height <= parseFloat(getComputedStyle(title).fontSize)*(1.6*maxRows) && [label,...arrows,today,...actions].every(see),
+    noOverlap: ![label,...arrows,today].some(a=>actions.some(b=>overlap(a,b))) };
+  }, rows);
+  assert.ok(geometry.gap >= 0 && geometry.gap <= 10 && geometry.aligned && geometry.todayNear && geometry.fit && geometry.noOverlap, JSON.stringify(geometry));
+ };
+ const choose=async value=>{
+  await periodToggle.click();
+  await page.getByRole('menuitemcheckbox',{name:value,exact:true}).click();
+  await mode(value).waitFor();
+ };
  await calendar.waitFor();
+ await mode(touch?'Week':'Month').waitFor();
+ assert.equal(await calendar.locator('button[data-date]').count(),touch?7:42);
+ await verifyCalendarFrame();
+ if (!touch) await choose('Week');
  assert.equal(await calendar.locator('button[data-date]').count(),7);
  await verifyCalendarFrame();
  const weekDays = calendar.locator('button[data-date]');
@@ -304,13 +428,17 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
   assert.equal(await corner.getAttribute('aria-pressed'),'true');
  }
  await monthbar.getByRole('button',{name:'Today',exact:true}).click();
- assert.equal(await expand.getAttribute('aria-expanded'),'false');
- assert.equal(await expand.getAttribute('aria-controls'),await calendar.getAttribute('id'));
+ assert.equal(await mode('Week').getAttribute('aria-haspopup'),'menu');
+ await mode('Week').press('Enter');
+ assert.equal(await page.getByRole('menuitemcheckbox',{name:'Week',exact:true}).getAttribute('aria-checked'),'true');
+ await page.keyboard.press('Escape');
  await square(monthbar.getByRole('button',{name:'Previous week',exact:true}));
  await square(monthbar.getByRole('button',{name:'Next week',exact:true}));
  await monthbar.getByRole('button',{name:'Previous week',exact:true}).click();
  assert.equal(await day('2026-11-01').getAttribute('aria-pressed'),'true');
  assert.match(await period.textContent(),/Oct.*Nov/);
+ await verifyPeriodNav();
+ await screenshot('calendar-cross-month');
  await monthbar.getByRole('button',{name:'Next week',exact:true}).click();
  assert.equal(await day('2026-11-08').getAttribute('aria-pressed'),'true');
  await day('2026-11-08').press('ArrowRight');
@@ -323,49 +451,45 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  assert.equal(await day('2026-11-12').getAttribute('aria-pressed'),'true');
  if (touch) await day('2026-11-12').locator('.todo-planner-day-count').waitFor();
  await page.screenshot({path:join(artifactDir,name+'-calendar-week.png'),animations:'disabled'});
- if (touch) await expand.tap();
- else await expand.press('Enter');
- assert.equal(await collapse.getAttribute('aria-expanded'),'true');
+ await choose('Month');
  assert.equal(await day('2026-11-12').getAttribute('aria-pressed'),'true');
  assert.equal(await calendar.locator('button[data-date]').count(),42);
  await verifyCalendarFrame();
- await collapse.press('Space');
+ await choose('Week');
  assert.equal(await calendar.locator('button[data-date]').count(),7);
  assert.equal(await day('2026-11-12').getAttribute('aria-pressed'),'true');
  await page.getByRole('button',{name:'Add task',exact:true}).click();
  await form.getByRole('button',{name:/Due date.*12 Nov/}).waitFor();
  await form.getByRole('button',{name:'Cancel new task',exact:true}).click();
- await expand.click();
+ await choose('Month');
  await square(monthbar.getByRole('button',{name:'Previous month',exact:true}));
  await square(monthbar.getByRole('button',{name:'Next month',exact:true}));
+ await verifyPeriodNav();
  if (compact) {
   const month=period;
   await monthbar.getByRole('button',{name:'Previous month',exact:true}).click();
   await monthbar.getByRole('button',{name:'Previous month',exact:true}).click();
   assert.equal(await month.textContent(),'September 2026');
+  await verifyPeriodNav();
   const geometry=await monthbar.evaluate((bar,minTarget)=>{
    const title=bar.querySelector('.todo-planner-period-label');
    const center=el=>el.getBoundingClientRect().top+el.getBoundingClientRect().height/2;
    const controls=Array.from(bar.querySelectorAll('button')).filter(button=>button.getClientRects().length);
-   return {sameLine:controls.every(button=>Math.abs(center(button)-center(title))<1),
+   return {arrowsTogether:[...bar.querySelectorAll('.todo-planner-month-arrows button')].every(button=>Math.abs(center(button)-center(title))<1),
     titleFits:title.scrollWidth<=title.clientWidth,
-    targetsFit:controls.every(button=>button.clientWidth>=minTarget&&button.clientHeight>=minTarget)};
+    targetsFit:controls.every(button=>{const box=button.getBoundingClientRect();return box.width>=minTarget&&box.height>=minTarget;})};
   },touch?44:36);
-  assert.deepEqual(geometry,{sameLine:true,titleFits:true,targetsFit:true});
+  assert.deepEqual(geometry,{arrowsTogether:true,titleFits:true,targetsFit:true});
   await fit('.todo-planner-monthbar button');
-  assert.equal(await monthbar.getByRole('button',{name:/^No date/}).count(),0);
-  await display.click();
-  const noDate=page.getByRole('menuitemcheckbox',{name:/^No date \(\d+\)$/});
-  assert.equal(await noDate.getAttribute('aria-checked'),'false');
-  await noDate.click();
+  const noDateButton=monthbar.getByRole('button',{name:/^No date \(\d+\)$/});
+  await noDateButton.click();
   const agenda=page.getByRole('heading',{name:'No date',exact:true});
   await agenda.waitFor();
-  await display.click();
-  assert.equal(await noDate.getAttribute('aria-checked'),'true');
-  await noDate.click();
+  assert.equal(await noDateButton.getAttribute('aria-pressed'),'true');
+  await noDateButton.click();
   await agenda.waitFor({state:'hidden'});
   assert.equal(await month.textContent(),'September 2026');
-  await monthbar.getByRole('button',{name:'Today',exact:true}).click();
+  await monthbar.getByRole('button',{name:'Today',exact:true}).press('Enter');
   await page.locator('.todo-planner-day[aria-current=date][aria-pressed=true]').waitFor();
  } else {
   const noDate=monthbar.getByRole('button',{name:/^No date \(\d+\)$/});
@@ -375,9 +499,21 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
   assert.equal(await noDate.getAttribute('aria-pressed'),'false');
  }
  await screenshot('calendar');
+ if (compact) {
+  await choose('Week');
+  await monthbar.getByRole('button',{name:'Today',exact:true}).click();
+  for(let week=0; week<8; week++) await monthbar.getByRole('button',{name:'Next week',exact:true}).click();
+  assert.match(await period.textContent(), /Dec.*2026.*Jan.*2027/);
+  await verifyPeriodNav(2);
+  await fit('.todo-planner-monthbar button');
+  await screenshot('calendar-cross-year');
+  await monthbar.getByRole('button',{name:'Today',exact:true}).press('Enter');
+  await page.locator('.todo-planner-day[aria-current=date][aria-pressed=true]').waitFor();
+  await choose('Month');
+ }
  await layout('List');
  await layout('Calendar');
- await collapse.waitFor();
+ await mode('Month').waitFor();
  assert.equal(await calendar.locator('button[data-date]').count(),42);
  await layout('List');
  if (touch) await listTaskTouchChecks(page);
@@ -386,6 +522,19 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  const newList=page.getByRole('dialog',{name:'New list',exact:true});
  const listName = newList.getByRole('textbox',{name:'List name',exact:true});
  const create = newList.getByRole('button',{name:'Create',exact:true});
+ const titleGeometry = await listName.evaluate(input=>{
+  const row=input.closest('.todo-list-title');
+  const box=input.getBoundingClientRect();
+  const marker=row.querySelector('.todo-list-marker').getBoundingClientRect();
+  const display=el=>{const style=getComputedStyle(el);return [style.borderBottomWidth,style.outlineStyle,style.boxShadow,style.backgroundColor];};
+  return {focused:row.ownerDocument.activeElement===input,row:display(row),input:display(input),
+   margin:getComputedStyle(input).marginTop, center:Math.abs(box.top+box.height/2-marker.top-marker.height/2)};
+ });
+ const blank=['0px','none','none','rgba(0, 0, 0, 0)'];
+ assert.deepEqual(titleGeometry.row,blank);
+ assert.deepEqual(titleGeometry.input,blank);
+ assert.ok(titleGeometry.focused && titleGeometry.margin==='0px' && titleGeometry.center<=1,JSON.stringify(titleGeometry));
+ await screenshot('list-name-caret');
  assert.ok(await create.isDisabled());
  await listName.fill('   ');
  assert.ok(await create.isDisabled());
@@ -454,6 +603,17 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  await page.evaluate(() => window.openFixtureQuickAdd(false));
  const capture = page.getByRole('dialog',{name:'Quick add task',exact:true});
  const captureTitle = capture.getByRole('textbox',{name:'Task name',exact:true});
+ await captureTitle.fill('Quick series');
+ await page.evaluate(()=>window.uiReview.failNextCreate());
+ await captureTitle.press('Meta+Enter');
+ await capture.getByText('Simulated creation failure',{exact:true}).waitFor();
+ assert.equal(await captureTitle.inputValue(),'Quick series');
+ assert.equal(await page.evaluate(()=>window.uiReview.snapshot().tasks.filter(task=>task.title==='Quick series').length),0);
+ await captureTitle.press('Meta+Enter');
+ await page.waitForFunction(()=>document.querySelector('.todo-quick-add-modal .todo-quick-title')?.value==='' && window.uiReview.snapshot().tasks.some(task=>task.title==='Quick series'));
+ assert.equal(await capture.getByText(/^\d+ added$/).count(),0);
+ assert.equal(await captureTitle.inputValue(),'');
+ assert.ok(await captureTitle.evaluate(el=>el===document.activeElement));
  await captureTitle.fill('Call tomorrow');
  const modalWidth = (await capture.boundingBox()).width;
  assert.ok(modalWidth <= Math.min(width, 620) && modalWidth >= Math.min(width - 32, 440));
@@ -470,7 +630,7 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  assert.ok(captureSubmit.x >= captureTrack.x + captureTrack.width - 1);
  assert.equal(await capture.getByRole('button',{name:'Cancel new task',exact:true}).count(),0);
  assert.equal(await capture.getByRole('button',{name:/^Close/}).count(),1);
- assert.equal(await capture.getByRole('button',{name:/^Use /}).count(),0);
+ assert.equal(await capture.locator('.todo-capture-suggestion').count(),0);
  await capture.getByRole('button',{name:'Add',exact:true}).click();
  await capture.waitFor({state:'hidden'});
  assert.ok(await page.evaluate(() => window.uiReview.snapshot().tasks.some(task => task.title === 'Call tomorrow' && !task.due)));
@@ -478,7 +638,7 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  await captureTitle.fill('Zitra koupit Žluté auto');
  await capture.getByRole('button',{name:'Set repeat',exact:true}).click();
  await repeat.getByRole('button',{name:'Daily',exact:true}).click();
- await capture.getByRole('button',{name:/^Use Zitra · /}).click();
+ await capture.getByRole('button',{name:/^(?:Set due date|Replace due date)/}).click();
  assert.equal(await captureTitle.inputValue(),'koupit Žluté auto');
  await capture.getByRole('button',{name:'Repeat: Daily',exact:true}).waitFor();
  await capture.getByRole('button',{name:'Add',exact:true}).click();
@@ -488,7 +648,7 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
   task.repeatRule.anchor === task.due)));
  await page.evaluate(() => window.openFixtureQuickAdd());
  await captureTitle.fill('Send report tomorrow');
- await capture.getByRole('button',{name:/^Use /}).waitFor();
+ await capture.locator('.todo-capture-suggestion').waitFor();
  await captureTitle.press('Escape');
  await capture.waitFor({state:'hidden'});
  assert.ok(await page.evaluate(() => !window.uiReview.snapshot().tasks.some(task => task.title.includes('Send report'))));
@@ -569,6 +729,70 @@ export async function consistencyChecks(page, artifactDir, {width, theme, name, 
  assert.equal(await tasksPerPage.count(),1);
  assert.equal(await pages.count(),0);
  assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth),width);
- return {theme, width, plusCentered:true, noClippedActions:true, boardAndCalendar:true, searchStatus:true,
+ await page.evaluate(()=>{
+  window.uiReview.navigate('all');
+  window.uiReview.replaceTasks(Array.from({length:12},(_,i)=>({id:'busy-'+i,path:'Busy-'+i+'.md',
+   title:'Calendar workload item '+(i+1)+' with a deliberately long title',
+   due:'2026-11-08',lists:[],related:[],status:'open'})));
+ });
+ await layout('Calendar');
+ if (!await mode('Month').count()) await choose('Month');
+ await monthbar.getByRole('button',{name:'Today',exact:true}).click();
+ const busy=day('2026-11-08');
+ await busy.waitFor();
+ const cell=busy.locator('../..');
+ await page.getByRole('heading',{name:/Sunday, 8 November 2026/}).waitFor();
+ assert.deepEqual(await busy.locator('.todo-planner-day-number').evaluate(el=>{
+  const style=getComputedStyle(el);return [style.borderRadius,style.boxShadow,style.backgroundColor];
+ }),['0px','none','rgba(0, 0, 0, 0)']);
+ assert.equal(await page.locator('.todo-planner-agenda .todo-task').count(),12);
+ await screenshot('calendar-dense');
+ const overflow=cell.getByRole('button',{name:/10 more tasks,/});
+ if (width>560) {
+  await overflow.waitFor();
+  assert.equal(await cell.locator('.todo-planner-task').count(),2);
+  assert.ok(await cell.evaluate(el=>Array.from(el.querySelectorAll('button')).every(btn=>{
+   const box=el.getBoundingClientRect(), act=btn.getBoundingClientRect();
+   return act.right<=box.right && act.bottom<=box.bottom;
+  })));
+  assert.ok(await overflow.evaluate(button=>{
+   const tile=button.closest('.todo-planner-cell');
+   const chip=tile.querySelector('.todo-planner-task');
+   return button.getBoundingClientRect().bottom<=chip.getBoundingClientRect().top;
+  }), 'The overflow button never covers the first task');
+  await day('2026-11-09').click();
+  await overflow.press('Enter');
+  await page.waitForFunction(()=>document.activeElement?.matches('.todo-planner-agenda h2') && document.activeElement.textContent.includes('8 November'));
+  assert.equal(await page.locator('.todo-planner-agenda .todo-task').count(),12);
+  await choose('Week');
+  await page.addStyleTag({content:'.fixture-calendar-zoom { zoom: 1.25; }'});
+  await page.evaluate(()=>document.body.classList.add('fixture-calendar-zoom'));
+  assert.ok(await cell.evaluate(el=>{
+   const n=el.querySelector('.todo-planner-day-number').getBoundingClientRect();
+   const chip=el.querySelector('.todo-planner-task').getBoundingClientRect();
+   const box=el.getBoundingClientRect();
+   return chip.top>n.bottom && Math.abs((n.left+n.right-box.left-box.right)/2)<=1;
+  }), 'At 125% zoom the date is centered and ends before the first task');
+  await screenshot('calendar-week-zoom');
+  await page.evaluate(()=>document.body.classList.remove('fixture-calendar-zoom'));
+  await choose('Month');
+ } else {
+  assert.equal(await busy.locator('.todo-planner-day-count').textContent(),'12');
+  assert.equal(await overflow.count(),0);
+  assert.ok(await busy.evaluate(el=>el.getBoundingClientRect().height>=44));
+ }
+ await monthbar.getByRole('button',{name:'Next month',exact:true}).click();
+ assert.equal(await calendar.locator('button[data-date]').count(),35);
+ await day('2026-12-01').press('ArrowLeft');
+ assert.equal(await day('2026-11-30').getAttribute('aria-pressed'),'true');
+ await page.waitForFunction(()=>document.activeElement?.dataset.date==='2026-11-30');
+ if (width>560) {
+  await page.emulateMedia({forcedColors:'active'});
+  const selectedStyle=await day('2026-11-30').evaluate(el=>getComputedStyle(el,'::after').outlineWidth);
+  assert.equal(selectedStyle,'2px');
+  await screenshot('calendar-forced-colors');
+  await page.emulateMedia({forcedColors:'none'});
+ }
+ return {theme, width, calendarDense:true, metadataToggle:true, plusCentered:true, noClippedActions:true, boardAndCalendar:true, searchStatus:true,
   appearancePreview:true, sharedListPicker:true, conflictKeepsSelection:true, globalQuickAdd:true, boundedTaskPages:true};
 }

@@ -56,7 +56,12 @@ export class ListLifecycle {
  private references(source: string, path: string, target: string): boolean {
   // Detection only, never rewrite prose with a regex. Conservative false positives are safe.
   const links = [...source.matchAll(/\[\[([^\]]+)\]\]/g)].map(match => '[[' + match[1] + ']]');
-  for (const match of source.matchAll(/(?:\[[^\]]*\]\(|^\[[^\]]+\]:\s*)(?:<([^>]+)>|([^\s)]+))/gm)) links.push(match[1] || match[2]!);
+  // Match inline suffixes conservatively rather than miss nested or multiline labels.
+  // Definitions allow indentation; either destination can follow on the next line.
+  for (const match of source.matchAll(/(?:\]\(|^ {0,3}\[(?:\\[^\r\n]|[^\]\\\r\n])+\]:)[ \t]*(?:\r?\n[ \t]*)?/gm)) {
+   const target = markdownDestination(source, match.index + match[0].length);
+   if (target) links.push(target);
+  }
   return links.some(link => resolveNoteLink(this.app, link, path) === target);
  }
  async prepareRemoval(list: TaskList, ignoreRecovery?: string): Promise<ListRemoval> {
@@ -105,6 +110,25 @@ export class ListLifecycle {
    return editDocument(source, { state }, bodyOf(source));
   });
  }
+ private async trashUnchangedList(plan: ListRemoval, listFile: TFile, recovery: TFile): Promise<void> {
+  const { vault } = this.app;
+  let changed = false;
+  const invalidate = () => { changed = true; };
+  const refs = [vault.on('create', invalidate), vault.on('modify', invalidate),
+   vault.on('delete', invalidate), vault.on('rename', invalidate)];
+  try {
+   const final = await this.prepareRemoval(plan.document.list, recovery.path);
+   const listPath = plan.document.list.path;
+   const matches = !final.members.length && !final.blockers.length &&
+    final.document.source === plan.document.source && this.file(listPath) === listFile &&
+    await vault.read(listFile) === plan.document.source && this.file(listPath) === listFile;
+   if (changed || !matches) throw new Error('New links or concurrent changes appeared. The List was kept.');
+   // Obsidian has no compare-and-trash API; make the call immediately after our checks.
+   await trashRecoverably(this.app, listFile);
+  } finally {
+   refs.forEach(ref => vault.offref(ref));
+  }
+ }
  async remove(plan: ListRemoval): Promise<string> {
   const fresh = await this.prepareRemoval(plan.document.list);
   if (fresh.blockers.length) throw new Error('Other links or protected Properties still refer to this List: ' + fresh.blockers.join(', ') + '. Archive it to preserve these links.');
@@ -121,9 +145,7 @@ export class ListLifecycle {
      return member.after;
     });
    }
-   const final = await this.prepareRemoval(plan.document.list, recovery.path);
-   if (final.members.length || final.blockers.length || final.document.source !== plan.document.source || this.file(plan.document.list.path) !== listFile) throw new Error('New links or concurrent changes appeared. The List was kept.');
-   await trashRecoverably(this.app, listFile);
+   await this.trashUnchangedList(plan, listFile, recovery);
    await this.finish(recovery, 'complete');
    return recovery.path;
   } catch (error) {
@@ -147,4 +169,26 @@ export class ListLifecycle {
    throw new Error(String(error) + (failed.length ? ' Automatic recovery could not overwrite newer data: ' + failed.join(', ') + '.' : ' Applied membership changes were rolled back; all tasks remain.') + ' Recovery copy: ' + recovery.path);
   }
  }
+}
+
+function markdownDestination(source: string, start: number): string | undefined {
+ const angled = source[start] === '<';
+ let depth = 0;
+ let value = '';
+ for (let i = start + Number(angled); i < source.length; i++) {
+  const ch = source[i]!;
+  const next = source[i + 1];
+  if (ch === '\n' || ch === '\r') break;
+  if (ch === '\\' && next && /[()<>\\]/.test(next)) {
+   value += next;
+   i++;
+   continue;
+  }
+  if (angled ? ch === '>' : ch === ')' && depth === 0) break;
+  if (!angled && /\s/.test(ch)) break;
+  if (!angled && ch === '(') depth++;
+  if (!angled && ch === ')') depth--;
+  value += ch;
+ }
+ return value || undefined;
 }

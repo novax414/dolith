@@ -14,10 +14,12 @@ const CLOCK_TIME = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
 
+const formats = new Map<string, Intl.DateTimeFormat>();
+
 export function readTaskTime(value: unknown, zone: unknown): TaskTime | undefined {
  if (typeof value !== 'string' || !CLOCK_TIME.test(value) || typeof zone !== 'string' || !zone || /[\r\n]/.test(zone)) return undefined;
  try {
-  new Intl.DateTimeFormat('en', { timeZone: zone });
+  zoneFormatter(zone);
   return { value, zone };
  } catch { return undefined; }
 }
@@ -29,8 +31,13 @@ export function readReminderOffset(value: unknown): number | undefined {
 // Resolve a wall time in the task's saved zone. In a fold use the earlier time.
 // A skipped wall time moves forward by the clock change, preserving its minutes.
 function zoneFormatter(zone: string): Intl.DateTimeFormat {
- return new Intl.DateTimeFormat('en-GB', { timeZone: zone, hourCycle: 'h23', calendar: 'iso8601',
+ const existing = formats.get(zone);
+ if (existing) return existing;
+ const format = new Intl.DateTimeFormat('en-GB', { timeZone: zone, hourCycle: 'h23', calendar: 'iso8601',
   year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+ if (formats.size >= 32) formats.clear();
+ formats.set(zone, format);
+ return format;
 }
 
 function wallClock(instant: number, format: Intl.DateTimeFormat): string {

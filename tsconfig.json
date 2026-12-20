@@ -18,11 +18,13 @@
 			"DOM"
 		],
 		"jsx": "react-jsx",
-		"allowImportingTsExtensions": true
+		"allowImportingTsExtensions": true,
+		"allowJs": true
 	},
 	"include": [
 		"src/**/*.ts",
 		"src/**/*.tsx",
-		"tests/**/*.ts"
+		"tests/**/*.ts",
+		"scripts/disable-react-dom-scripts.mjs"
 	]
 }

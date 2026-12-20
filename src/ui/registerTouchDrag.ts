@@ -1,3 +1,4 @@
+import { isWindowElement } from './windowElement';
 import { liftDragPreview, scrollWhileDragging } from './showTaskDragPreview';
 import type { DragHandlers, DragPoint } from './showTaskDragPreview';
 import { LONG_PRESS_MS, TASK_HOLD_MS } from './TouchMenuSequence';
@@ -35,7 +36,7 @@ export function registerTouchDrag(root: HTMLElement, prepare: (target: EventTarg
   ignoreClick = false;
   const hit = event.touches[0];
   if (event.touches.length !== 1 || !hit ||
-      (event.target instanceof win.Element && event.target.closest('input, .todo-check, .todo-important'))) return;
+      (isWindowElement(event.target, win) && event.target.closest('input, .todo-check, .todo-important'))) return;
   const candidate = prepare(event.target);
   if (!candidate) return;
   const next = { ...candidate, id: hit.identifier, start: { x: hit.clientX, y: hit.clientY }, armed: false };

@@ -46,27 +46,39 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 :is(.obsidian-todo-view, .todo-embedded) .todo-task { box-sizing: border-box; display: flex; align-items: center; gap: 8px; min-height: 57px; padding: 5px 12px; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-task {
  border: 1px solid var(--background-modifier-border); border-radius: 8px;
- background: var(--background-secondary);
  background: color-mix(in srgb, var(--background-secondary) 94%, var(--text-normal) 6%);
 }
 @media (hover:hover) and (pointer:fine) {
 :is(.obsidian-todo-view, .todo-embedded) .todo-task:hover { border-color: var(--background-modifier-border-hover); }
 }
 .obsidian-todo-view .todo-task.is-selected { border-color: var(--interactive-accent); box-shadow: none; }
+.obsidian-todo-view .todo-task-list .todo-task.is-selected {
+ background:color-mix(in srgb, var(--interactive-accent) 10%, var(--background-secondary));
+}
 :is(.obsidian-todo-view, .todo-embedded) .todo-task:has(> .todo-task-content:focus-visible) { border-color: var(--interactive-accent); }
 :is(.obsidian-todo-view, .todo-embedded) .todo-task > button.todo-task-content:focus-visible { outline: none; box-shadow: none; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-check { display: grid; place-items: center; min-width: 36px; min-height: 40px; cursor: pointer; }
 
-:is(.obsidian-todo-view, .todo-embedded) .is-done .todo-task-title { color: color-mix(in srgb, var(--text-muted) 55%, var(--text-normal)); text-decoration: line-through; }
+:is(.obsidian-todo-view, .todo-embedded) .is-done .todo-task-title { color: color-mix(in srgb, var(--text-muted) 55%, var(--text-normal)); text-decoration-line: line-through; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-date-overdue { color: color-mix(in srgb, var(--text-error) 40%, var(--text-normal)); }
 :is(.obsidian-todo-view, .todo-embedded) .todo-date-today { color: color-mix(in srgb, var(--color-blue) 35%, var(--text-normal)); }
 .obsidian-todo-view .todo-empty { padding: 32px 16px; color: var(--text-muted); text-align: center; }
+.obsidian-todo-view .todo-first-task { max-width: 38ch; margin-inline: auto; font-size: var(--font-ui-small); line-height: 1.5; }
+.obsidian-todo-view .todo-first-task button { max-width: 100%; min-height: 44px; height: auto; white-space: normal; overflow-wrap: anywhere; }
 .obsidian-todo-view .todo-error { padding: 12px; border: 1px solid var(--text-error); border-radius: 8px; color: var(--text-error); margin-bottom: 16px; line-height: 1.5; overflow-wrap: anywhere; }
+.obsidian-todo-view .todo-draft-storage { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.obsidian-todo-view .todo-draft-storage p { margin: 0; min-inline-size: 0; }
+.obsidian-todo-view .todo-draft-storage button { max-inline-size: 100%; }
+.obsidian-todo-view .todo-draft-storage-status, .obsidian-todo-view .todo-draft-storage-manual { color: var(--text-normal); }
+.obsidian-todo-view .todo-draft-storage-manual { display: grid; flex: 1 1 100%; min-inline-size: 0; gap: 4px; }
+.obsidian-todo-view .todo-draft-storage-manual textarea { box-sizing: border-box; inline-size: 100%; min-inline-size: 0; max-block-size: 7rem; resize: vertical; }
+.is-mobile .obsidian-todo-view .todo-draft-storage button { min-block-size: 44px; }
 .obsidian-todo-view .todo-detail-error-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-block-start: 8px; }
 .obsidian-todo-view .todo-muted { color: var(--text-muted); font-size: 14px; }
 .obsidian-todo-view .todo-title-label { display: block; margin-bottom: 12px; }
 .obsidian-todo-view .todo-detail-properties { display: grid; gap: 4px; border-bottom: 1px solid var(--background-modifier-border); padding-block: 0 16px; margin-bottom: 16px; }
 .obsidian-todo-view .todo-property-row { display: flex; align-items: start; gap: 4px 10px; padding-block: 2px; min-width: 0; flex-wrap: wrap; }
+.obsidian-todo-view .todo-detail-properties .todo-property-label { min-inline-size: 5.3em; }
 .obsidian-todo-view .todo-property-label { flex: none; padding-block-start: calc((var(--todo-control-height) - 1.4em) / 2); color: var(--text-muted); font-size: 13px; line-height: 1.4; }
 .obsidian-todo-view .todo-selections { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; min-width: 0; }
 .obsidian-todo-view .todo-selection { display: inline-flex; align-items: center; max-width: 100%; border-radius: 6px; background: var(--background-secondary); }
@@ -98,7 +110,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 :is(.obsidian-todo-view, .todo-embedded) input.todo-quick-title { flex: 1; min-width: 0; width: 100%; min-height: 44px; height: auto; padding: 6px; font-family: inherit; font-size: 18px; background: transparent; border: 0; box-shadow: none; color: var(--text-normal); }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-options { display: flex; align-items: center; flex-wrap: nowrap; overflow-x: auto; gap: 0; margin-top: 0; min-width: 0; padding: 4px; }
 .obsidian-todo-view .todo-date-field { display: inline-flex; position: relative; align-items: center; max-width: 100%; min-width: 0; }
-.todo-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.todo-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
 .is-mobile .obsidian-todo-view .todo-shell { padding: 12px; padding-bottom: calc(24px + var(--navbar-height, 44px) + env(safe-area-inset-bottom, 0px)); }
 .is-mobile .obsidian-todo-view .todo-header { gap: 8px; }
 .is-mobile :is(.obsidian-todo-view, .todo-embedded) .todo-task { padding: 4px 8px; }
@@ -107,7 +119,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .todo-native-navigation h3 { margin: 18px 8px 16px; }
 .todo-native-navigation nav { display: flex; flex-direction: column; gap: 5px; }
 .todo-native-navigation nav.todo-navigation button { text-align: start; white-space: normal; min-height: 40px; height: auto; padding: 10px 12px; border: 0; border-radius: 6px; box-shadow: none; background: transparent; justify-content: flex-start; }
-.todo-native-navigation nav.todo-navigation button[aria-current="page"] { background: var(--background-modifier-hover); background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-secondary)); color: var(--text-accent); }
+.todo-native-navigation nav.todo-navigation button[aria-current="page"] { background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-secondary)); color: var(--text-accent); }
 .todo-native-navigation .todo-navigation-custom {
  display: grid; gap: 4px; margin-top: 2px; padding-top: 5px; border-top: 1px solid var(--background-modifier-border);
 }
@@ -185,7 +197,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-options .todo-property-action { flex-shrink: 0; max-width: 180px; min-width: 44px; min-height: 44px; background: transparent; padding: 8px; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-options > .todo-important, :is(.obsidian-todo-view, .todo-embedded) .todo-quick-options > .todo-date-field { flex-shrink: 0; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-options [data-empty=true] .todo-summary-name, :is(.obsidian-todo-view, .todo-embedded) .todo-quick-options [data-empty=true] .todo-notes-summary, :is(.obsidian-todo-view, .todo-embedded) .todo-quick-options [data-empty=true] > span:not(.todo-visually-hidden) { display: none; }
-.obsidian-todo-view .todo-summary-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+:is(.obsidian-todo-view, .todo-embedded) :is(.todo-summary-name, .todo-notes-summary) { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-submit { margin-inline-start: auto; }
 .obsidian-todo-view .todo-detail-properties { gap: 6px; }
 
@@ -201,14 +213,14 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 :is(.obsidian-todo-view, .todo-embedded) .todo-check input:checked::after { display: none; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-check-mark { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); display: none; align-items: center; justify-content: center; width: 21px; height: 21px; color: var(--checkbox-marker-color, var(--text-on-accent)); pointer-events: none; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-check input:checked + .todo-check-mark { display: flex; }
-:is(.obsidian-todo-view, .todo-embedded) .todo-task-meta > :is(.todo-recurring-mark, .todo-task-due) { display: inline-flex; align-items: center; gap: 4px; }
+:is(.obsidian-todo-view, .todo-embedded) .todo-task-meta > span:not(.todo-visually-hidden) { display: inline-flex; align-items: center; gap: 4px; }
 .obsidian-todo-view .todo-archived-state { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; color: var(--text-muted); font-size: 14px; margin-bottom: 12px; }
 .todo-plugin-modal, .is-mobile .todo-plugin-modal { width: min(440px, calc(100vw - 32px)); padding: 20px; }
 .todo-plugin-modal .modal-title { font-size: 20px; margin-bottom: 16px; }
 .todo-plugin-modal .modal-content { margin: 0; }
 .obsidian-todo-ui .modal-button-container, .obsidian-todo-ui .todo-dialog-actions { display: flex; flex-flow: row wrap; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 .obsidian-todo-ui .modal-button-container button, .obsidian-todo-ui .todo-dialog-actions button { flex: 0 1 auto; padding: 6px 14px; }
-.obsidian-todo-ui .todo-selection-picker > input { width: 100%; min-height: 40px; font-size: 16px; }
+.obsidian-todo-ui .todo-selection-picker > input { width: 100%; min-height: var(--todo-control-height); border-radius: var(--todo-control-radius); font-size: 16px; }
 .obsidian-todo-ui .todo-picker-options { display: flex; flex-direction: column; max-height: min(45vh, 320px); overflow-y: auto; margin-top: 8px; }
 .obsidian-todo-ui .todo-picker-options :is(label, .todo-picker-option) { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 8px; border-radius: 6px; }
 @media (hover:hover) and (pointer:fine) {
@@ -269,7 +281,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .todo-native-navigation { display:block; min-height:0; overflow-y:auto; overflow-anchor:none; }
 .todo-native-navigation > h3 { flex-shrink:0; }
 .todo-native-navigation nav { min-height:0; overflow:visible; }
-.todo-native-navigation .todo-navigation-smart, .todo-native-navigation .todo-navigation-lists { display:grid; gap:4px; }
+.todo-native-navigation :is(.todo-navigation-smart, .todo-navigation-lists) { display:grid; gap:4px; }
 .todo-native-navigation .todo-navigation-smart { flex-shrink:0; }
 .is-mobile .todo-native-navigation nav.todo-navigation :is(.todo-navigation-smart,.todo-navigation-list-row) > button { min-height:44px; }
 .todo-native-navigation .todo-navigation-lists { overflow:visible; }
@@ -284,12 +296,13 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-view textarea.todo-detail-title:focus-visible { border-color:transparent; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-add:focus-within { box-shadow:none; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-check { min-width:44px; border-radius:6px; }
-:is(.obsidian-todo-view, .todo-embedded) .todo-quick-add { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:0 4px; }
+:is(.obsidian-todo-view, .todo-embedded) .todo-quick-add { display:grid; grid-template-columns:minmax(0,1fr) auto; column-gap:4px; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-title-row { grid-column:1 / -1; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-options { align-items:center; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-quick-footer { align-self:center; justify-self:end; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-compact-count { display:none; }
 .obsidian-todo-view .todo-shell[data-layout=compact] .todo-quick-add { gap:8px; }
+.obsidian-todo-view .todo-quick-origin { grid-column:1 / -1; margin:0; font-size:var(--font-ui-small); overflow-wrap:anywhere; }
 .obsidian-todo-view .todo-shell[data-layout=compact] .todo-quick-options .todo-property-action { min-width:44px; min-height:44px; padding:8px; justify-content:center; }
 .obsidian-todo-view .todo-shell[data-layout=compact] .todo-quick-options .todo-summary-name,
 .obsidian-todo-view .todo-shell[data-layout=compact] .todo-quick-options .todo-notes-summary { display:none; }
@@ -370,7 +383,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  .obsidian-todo-ui button.todo-property-action:hover, .obsidian-todo-view .todo-selection button:hover,
  .todo-native-navigation nav.todo-navigation button:hover, .modal-container.todo-modal-viewport .modal-header-button:hover { background: transparent; box-shadow: none; }
  .obsidian-todo-ui .todo-detail .todo-property-action:hover { background: var(--background-secondary); }
- .todo-native-navigation nav.todo-navigation button[aria-current=page]:hover { background: var(--background-modifier-hover); background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-secondary)); }
+ .todo-native-navigation nav.todo-navigation button[aria-current=page]:hover { background: color-mix(in srgb, var(--interactive-accent) 12%, var(--background-secondary)); }
  .obsidian-todo-ui button.mod-cta:hover { background: var(--interactive-accent); }
  .obsidian-todo-ui .todo-picker-options :is(label, .todo-picker-option):hover { background: transparent; }
 }
@@ -383,7 +396,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .is-mobile .obsidian-todo-ui .todo-selection .todo-selection-remove { min-width: 44px; }
 .obsidian-todo-view .todo-selection button:focus-visible { outline-offset: -2px; }
 @media (hover:hover) and (pointer:fine) {
- .obsidian-todo-view .todo-selection button.todo-selection-name:hover { background: transparent; text-decoration: underline; text-underline-offset: 3px; }
+ .obsidian-todo-view .todo-selection button.todo-selection-name:hover { background: transparent; text-decoration-line: underline; text-underline-offset: 3px; }
  .obsidian-todo-view .todo-selection-remove:hover > span { background: var(--background-modifier-hover); color: var(--text-normal); }
 }
 
@@ -479,14 +492,15 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  }
 }
 .obsidian-todo-view .todo-shell[data-empty-search] { display: flex; flex-direction: column; }
-.obsidian-todo-view .todo-shell[data-empty-search] > .todo-workspace { flex: 1; }
-.obsidian-todo-view .todo-shell[data-empty-search] .todo-list-pane[data-search=true]:not([hidden]) { display: flex; flex-direction: column; }
+.obsidian-todo-view .todo-shell[data-empty-search] .todo-workspace { flex: 1; }
+.obsidian-todo-view .todo-shell[data-empty-search] .todo-list-pane:not([hidden]) { display: flex; flex-direction: column; }
 .obsidian-todo-view .todo-shell[data-empty-search] .todo-search-results { display: grid; flex: 1; }
 .obsidian-todo-view .todo-search-results .todo-empty { display: grid; place-items: center; min-height: 110px; }
 
 .obsidian-todo-view .todo-occurrence-history { margin-block: 8px; }
 
 .obsidian-todo-view .todo-steps { margin-block: 12px; }
+.obsidian-todo-view .todo-steps button.todo-step-toggle { min-height:var(--todo-control-height); font-size:var(--font-ui-small); }
 .obsidian-todo-view .todo-step {
  --todo-step-line-height: 20px;
  display: grid; grid-template-columns: var(--todo-control-height) minmax(0, 1fr) var(--todo-control-height);
@@ -521,13 +535,13 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  :is(.obsidian-todo-view, .todo-embedded) .todo-check input:checked + .todo-check-mark {
   forced-color-adjust: none; color: HighlightText;
  }
- .todo-native-navigation nav.todo-navigation button[aria-current=page]:focus-visible .todo-navigation-name { text-decoration:underline; }
+ .todo-native-navigation nav.todo-navigation button[aria-current=page]:focus-visible .todo-navigation-name { text-decoration-line:underline; }
  .obsidian-todo-view .todo-step-check input:checked + .todo-step-box {
   forced-color-adjust: none; border-color: Highlight; background: Highlight; color: HighlightText;
  }
  .obsidian-todo-view .todo-step-check input:focus-visible + .todo-step-box { outline-color: Highlight; }
 }
-.obsidian-todo-view .todo-step-check[data-disabled] { cursor: default; }
+.obsidian-todo-view .todo-step-check[data-disabled=true] { cursor: default; }
 .obsidian-todo-view .todo-step :is(button.todo-step-name, textarea.todo-step-editor) {
  grid-column: 2; display: block; box-sizing: border-box; width: 100%; min-width: 0;
  min-height: var(--todo-control-height); margin: 0; padding: max(4px, calc((var(--todo-control-height) - var(--todo-step-line-height)) / 2)) 2px;
@@ -554,7 +568,16 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-view .todo-board { display:grid; grid-auto-flow:column; grid-auto-columns:minmax(min(85%, 188px), 1fr); gap:12px; overflow-x:auto; align-items:start; padding:2px 2px 10px; scroll-snap-type:x proximity; }
 .obsidian-todo-view .todo-board-column { min-width:0; min-height:112px; padding:10px; border:1px solid var(--background-modifier-border); border-radius:var(--radius-m); background:var(--background-secondary); scroll-snap-align:start; }
 .obsidian-todo-view .todo-board-column[data-drop-target=true] { border-color:var(--interactive-accent); background:var(--background-modifier-hover); }
-.obsidian-todo-view .todo-board-column h2 { display:flex; align-items:center; gap:8px; font-size:var(--font-ui-small); margin:1px 2px 10px; }
+.obsidian-todo-view .todo-board-heading {
+ --todo-board-heading-gap: 10px;
+ display:flex; align-items:center; gap:var(--todo-board-heading-gap);
+ min-height:var(--todo-control-height); margin:0 0 6px; padding-inline-start:2px;
+}
+.obsidian-todo-view .todo-board-heading > .todo-icon-button { flex:none; margin:0; }
+.obsidian-todo-view :is(.todo-board:not([data-board-creation]) .todo-board-heading, .todo-board-column[data-status=done] .todo-board-heading) {
+ padding-inline-end:6px;
+}
+.obsidian-todo-view .todo-board-column h2 { display:flex; flex:1; min-width:0; align-items:center; gap:8px; font-size:var(--font-ui-small); margin:0; overflow-wrap:anywhere; }
 .obsidian-todo-view .todo-board-count { margin-inline-start:auto; color:color-mix(in srgb, var(--text-muted) 55%, var(--text-normal)); font-variant-numeric:tabular-nums; }
 .obsidian-todo-view .todo-status-dot { width:8px; height:8px; border-radius:50%; background:var(--text-muted); }
 .obsidian-todo-view [data-status=in-progress] .todo-status-dot { background:var(--color-blue); }
@@ -577,90 +600,112 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  .obsidian-todo-view .todo-board-card :is(.todo-check,button.todo-important) { min-width:30px; }
 }
 .obsidian-todo-view .todo-calendar-planning {
- container-type:inline-size;
- --todo-calendar-card-bg: color-mix(in srgb, var(--background-secondary) 91%, var(--text-normal));
- --todo-calendar-card-hover: color-mix(in srgb, var(--background-secondary) 84%, var(--text-normal));
- --todo-calendar-card-border: color-mix(in srgb, var(--todo-calendar-card-bg) 94%, var(--text-normal));
+ container:todo-calendar / inline-size;
+ --todo-calendar-card-bg:var(--background-modifier-hover);
+ --todo-calendar-selected:color-mix(in srgb,var(--background-secondary) 86%,var(--interactive-accent));
+ --todo-calendar-rule:color-mix(in srgb,var(--background-modifier-border) 72%,var(--background-secondary));
 }
-.obsidian-todo-view .todo-planner-monthbar { display:flex; flex-wrap:wrap; align-items:center; gap:8px; margin-block-end:10px; }
-.obsidian-todo-view .todo-planner-monthbar button.todo-planner-period {
- flex:1 1 9em; min-width:0; display:inline-flex; align-items:center; gap:6px;
- justify-content:flex-start; padding-inline:0 4px; color:var(--text-normal);
- font-size:var(--font-ui-large); font-weight:var(--font-semibold, 600);
+.obsidian-todo-view .todo-planner-monthbar { display:grid; grid-template-columns:minmax(0,1fr); align-items:center; gap:4px; margin-block-end:12px; }
+.obsidian-todo-view .todo-planner-period-label { min-inline-size:0; margin:0; color:var(--text-normal); font-size:var(--font-ui-large); font-weight:var(--font-semibold,600); overflow-wrap:anywhere; }
+.obsidian-todo-view :is(.todo-planner-period-nav,.todo-planner-month-actions,.todo-planner-month-arrows) { display:flex; align-items:center; min-width:0; }
+.obsidian-todo-view .todo-planner-period-nav { gap:6px; }
+.obsidian-todo-view .todo-planner-month-arrows { flex:none; }
+.obsidian-todo-view .todo-planner-month-actions { gap:4px; flex-wrap:wrap; }
+.obsidian-todo-view .todo-planner-period-nav > .todo-planner-today {
+ flex:none; min-inline-size:var(--todo-control-height); white-space:nowrap; text-align:center;
 }
-.obsidian-todo-view .todo-planner-period-label { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.obsidian-todo-view .todo-planner-period svg { flex:none; color:var(--text-muted); transform:rotate(-90deg); }
-.obsidian-todo-view .todo-planner-period[aria-expanded=true] svg { transform:rotate(90deg); }
-.obsidian-todo-view :is(.todo-planner-month-actions,.todo-planner-month-arrows) { display:flex; align-items:center; }
-.obsidian-todo-view .todo-planner-month-actions { gap:6px; flex-wrap:wrap; }
-.obsidian-todo-view .todo-planner-month-arrows { border-inline:1px solid var(--background-modifier-border); padding-inline:3px; }
-@container todo-list-pane (max-width: 480px) {
- .obsidian-todo-view .todo-planner-monthbar { flex-wrap:nowrap; }
- .obsidian-todo-view .todo-planner-monthbar button.todo-planner-period { flex-basis:0; }
- .obsidian-todo-view .todo-planner-month-actions { flex:none; flex-wrap:nowrap; }
- .obsidian-todo-view .todo-planner-month-arrows { border:0; padding:0; }
- .obsidian-todo-view .todo-planner-month-actions > button { padding-inline:6px; white-space:nowrap; }
+.dolith-menu-heading {
+ display:block; padding-block-end:3px; color:var(--text-muted);
+ font-size:max(11px,0.84em); font-weight:var(--font-semibold,600); line-height:1.35;
 }
-.obsidian-todo-view .todo-planner-month-actions button[aria-pressed=true] { color:var(--text-accent); background:var(--background-modifier-hover); }
+.obsidian-todo-view .todo-planner-month-actions .todo-option-menu {
+ color:var(--text-normal); background:transparent; border:0; box-shadow:none;
+}
+.obsidian-todo-view .todo-planner-month-actions .todo-option-menu:hover { background:var(--background-modifier-hover); }
+@container todo-calendar (min-width:720px) {
+ .obsidian-todo-view .todo-planner-monthbar { grid-template-columns:minmax(0,1fr) auto; gap:16px; }
+}
+.obsidian-todo-view .todo-planner-month-actions button[aria-pressed=true] { color:var(--text-accent); background:var(--todo-calendar-selected); }
 .obsidian-todo-view .todo-planner-grid, .obsidian-todo-view .todo-planner-weekdays { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); }
-.obsidian-todo-view .todo-planner-weekdays { color:var(--text-muted); font-size:var(--font-ui-small); text-align:center; margin-block-end:6px; }
-.obsidian-todo-view .todo-planner-weekdays { padding-inline:1px; }
-.obsidian-todo-view .todo-planner-grid {
- --todo-calendar-inner-radius: max(0px, calc(var(--radius-m) - 1px));
- border:1px solid var(--background-modifier-border);
- border-radius:var(--radius-m);
- overflow:hidden;
+.obsidian-todo-view .todo-planner-weekdays {
+ color:var(--text-muted); font-size:var(--font-ui-small); text-align:center; padding:7px 0;
+ border-block-end:1px solid var(--todo-calendar-rule);
 }
-.obsidian-todo-view .todo-planner-cell { position:relative; min-width:0; min-height:88px; }
-.obsidian-todo-view .todo-planner-cell:not(:nth-child(7n)) { border-inline-end:1px solid var(--background-modifier-border); }
-.obsidian-todo-view .todo-planner-cell:not(:nth-last-child(-n + 7)) { border-block-end:1px solid var(--background-modifier-border); }
-.obsidian-todo-view .todo-planner-cell:first-child { border-start-start-radius:var(--todo-calendar-inner-radius); }
-.obsidian-todo-view .todo-planner-cell:nth-child(7) { border-start-end-radius:var(--todo-calendar-inner-radius); }
-.obsidian-todo-view .todo-planner-cell:nth-last-child(7) { border-end-start-radius:var(--todo-calendar-inner-radius); }
-.obsidian-todo-view .todo-planner-cell:last-child { border-end-end-radius:var(--todo-calendar-inner-radius); }
-.obsidian-todo-view .todo-planner-cell[data-outside=true] { background:var(--background-primary-alt); color:color-mix(in srgb, var(--text-muted) 55%, var(--text-normal)); }
-.obsidian-todo-view button.todo-planner-day { position:absolute; inset:0; width:100%; height:100%; min-width:0; display:flex; align-items:flex-start; justify-content:flex-start; padding:4px; border-radius:inherit; color:inherit; background:transparent; box-shadow:none; cursor:default; }
-.obsidian-todo-view button.todo-planner-day[aria-pressed=true] { background:color-mix(in srgb, var(--interactive-accent) 10%, var(--background-primary)); box-shadow:inset 0 0 0 1px var(--interactive-accent); }
-.obsidian-todo-view button.todo-planner-day:focus-visible { outline:2px solid var(--text-accent); outline-offset:-2px; }
-.obsidian-todo-view .todo-planner-day-number { display:grid; place-items:center; width:24px; height:24px; line-height:1; border-radius:var(--radius-s); font-variant-numeric:tabular-nums; }
-.obsidian-todo-view [aria-current=date] > .todo-planner-day-number { color:var(--text-normal); background:color-mix(in srgb, var(--interactive-accent) 20%, var(--background-primary)); border:1px solid var(--interactive-accent); font-weight:700; }
+.obsidian-todo-view [data-period=month] .todo-planner-frame { border:1px solid var(--background-modifier-border); border-radius:var(--radius-m); background:var(--background-secondary); overflow:hidden; }
+.obsidian-todo-view .todo-planner-cell { position:relative; min-width:0; min-height:64px; padding:4px 5px 5px; isolation:isolate; display:grid; align-content:start; gap:3px; }
+.obsidian-todo-view [data-period=month] .todo-planner-cell:not(:nth-child(7n)) { border-inline-end:1px solid var(--todo-calendar-rule); }
+.obsidian-todo-view [data-period=month] .todo-planner-cell:not(:nth-last-child(-n + 7)) { border-block-end:1px solid var(--todo-calendar-rule); }
+.obsidian-todo-view [data-period=week] .todo-planner-grid { gap:6px; }
+.obsidian-todo-view [data-period=week] .todo-planner-cell { min-height:76px; border-radius:var(--radius-m); background:var(--background-secondary); }
+.obsidian-todo-view .todo-planner-cell[data-outside=true] { color:var(--text-muted); }
+.obsidian-todo-view .todo-planner-cell-head { display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); align-items:start; }
+.obsidian-todo-view button.todo-planner-day {
+ grid-column:1 / -1; grid-row:1; min-width:0; min-height:26px;
+ display:flex; flex-direction:column; align-items:flex-start; justify-content:center;
+ padding:1px 3px; color:inherit; background:transparent; box-shadow:none; border:0; cursor:default;
+}
+.obsidian-todo-view button.todo-planner-day::after {
+ content:''; position:absolute; inset:0; z-index:-1; border-radius:var(--radius-m);
+}
+.obsidian-todo-view button.todo-planner-day[aria-pressed=true]::after { background:var(--todo-calendar-selected); }
+.obsidian-todo-view button.todo-planner-day:focus-visible { outline:none; }
+.obsidian-todo-view button.todo-planner-day:focus-visible::after { outline:2px solid var(--text-accent); outline-offset:-2px; }
+.obsidian-todo-view .todo-planner-day-number { display:block; min-inline-size:20px; line-height:1.35; text-align:center; font-variant-numeric:tabular-nums; }
+.obsidian-todo-view [aria-current=date] > .todo-planner-day-number { color:var(--text-accent); font-weight:700; }
+.obsidian-todo-view .todo-planner-weekday { color:var(--text-muted); font-size:var(--font-ui-smaller); margin-block:2px 3px; }
+.obsidian-todo-view [data-period=week] button.todo-planner-day { align-items:center; min-height:38px; }
 @media (hover:hover) and (pointer:fine) {
- .obsidian-todo-view button.todo-planner-day[aria-pressed=false]:hover { background:color-mix(in srgb, var(--background-primary) 95%, var(--text-normal)); }
+ .obsidian-todo-view button.todo-planner-day[aria-pressed=false]:hover::after { background:var(--background-modifier-hover); }
 }
-.obsidian-todo-view .todo-planner-cell-tasks { position:relative; display:grid; gap:4px; margin:32px 5px 5px; min-width:0; pointer-events:none; }
+.obsidian-todo-view .todo-planner-cell-tasks { position:relative; z-index:1; display:grid; gap:3px; min-width:0; pointer-events:none; }
+.obsidian-todo-view .todo-planner-cell-tasks:empty { display:none; }
 .obsidian-todo-view .todo-planner-cell-tasks > button { pointer-events:auto; }
-.obsidian-todo-view button.todo-planner-task { display:flex; justify-content:flex-start; gap:4px; width:100%; min-width:0; min-height:23px; height:auto; padding:2px 5px; border:1px solid var(--todo-calendar-card-border, var(--background-modifier-border)); border-radius:var(--radius-s); box-shadow:none; background:var(--todo-calendar-card-bg, var(--background-secondary)); color:var(--text-normal); text-align:start; font-size:var(--font-ui-small); }
+.obsidian-todo-view button.todo-planner-task {
+ display:flex; justify-content:flex-start; gap:4px; width:100%; min-width:0; min-height:21px; height:auto;
+ padding:2px 6px; border:0; border-radius:var(--radius-s); box-shadow:none;
+ background:var(--todo-calendar-card-bg,var(--background-secondary)); color:var(--text-normal); text-align:start; font-size:var(--font-ui-smaller);
+}
 @media (hover:hover) and (pointer:fine) {
- .obsidian-todo-view button.todo-planner-task:hover { background:var(--todo-calendar-card-hover); }
+ .obsidian-todo-view button.todo-planner-task:hover { background:var(--background-modifier-active-hover); }
 }
 .obsidian-todo-view .todo-planner-task span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .obsidian-todo-view .todo-planner-task svg { flex:none; }
-.obsidian-todo-view .todo-planner-task[data-completed=true] { color:color-mix(in srgb, var(--text-muted) 55%, var(--text-normal)); text-decoration:line-through; }
-.obsidian-todo-view button.todo-planner-more { justify-self:start; padding:0 3px; height:24px; box-shadow:none; background:transparent; color:var(--text-muted); font-size:var(--font-ui-small); }
-.obsidian-todo-view :is(.todo-planner-day-preview,.todo-planner-day-count) { display:none; }
-.obsidian-todo-view .todo-calendar-planning[data-period=week] .todo-planner-agenda { margin-block-start:12px; }
+.obsidian-todo-view .todo-planner-task[data-completed=true] { color:var(--text-muted); text-decoration-line:line-through; }
+.obsidian-todo-view button.todo-planner-more {
+ grid-column:3; grid-row:1; justify-self:end; position:relative; z-index:1; height:24px; min-height:24px; min-width:24px;
+ padding:0 4px; box-shadow:none; background:transparent; color:var(--text-muted); font-size:var(--font-ui-smaller);
+}
+.obsidian-todo-view .todo-planner-day-count { display:none; }
 .obsidian-todo-view .todo-planner-agenda { display:grid; gap:8px; margin-block-start:18px; }
+.obsidian-todo-view .todo-planner-agenda-heading { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:4px 10px; }
 .obsidian-todo-view .todo-planner-agenda h2 { font-size:var(--font-ui-medium); margin:0; }
+.obsidian-todo-view .todo-planner-agenda-heading > span { font-size:var(--font-ui-small); }
 .obsidian-todo-view .todo-occurrence-marker { display:block; color:var(--text-muted); }
 @container (max-width: 560px) {
  .obsidian-todo-view .todo-board { grid-auto-columns:minmax(min(85%,248px),1fr); }
- .obsidian-todo-view .todo-planner-monthbar button.todo-planner-period { font-size:var(--font-ui-medium); }
- .obsidian-todo-view :is(.todo-planner-monthbar,.todo-planner-month-actions) { gap:4px; }
- .obsidian-todo-view .todo-planner-cell { min-height:56px; }
- .obsidian-todo-view button.todo-planner-day { align-items:center; padding:4px 0; flex-direction:column; gap:3px; }
- .obsidian-todo-view .todo-planner-cell-tasks { display:none; }
+}
+@container todo-calendar (max-width: 560px) {
+ .obsidian-todo-view .todo-planner-cell { min-height:48px; padding:1px 0; gap:0; }
+ .obsidian-todo-view [data-period=week] .todo-planner-cell { min-height:60px; }
+ .obsidian-todo-view [data-period=week] .todo-planner-grid { gap:3px; }
+ .obsidian-todo-view button.todo-planner-day { align-items:center; padding:2px 0; gap:2px; min-height:44px; }
+ .obsidian-todo-view [data-period=week] button.todo-planner-day { min-height:56px; }
+ .obsidian-todo-view :is(.todo-planner-cell-tasks,button.todo-planner-more) { display:none; }
  .obsidian-todo-view .todo-planner-day-count {
-  display:block; min-inline-size:18px; padding:0 3px; border-radius:var(--radius-s);
-  background:var(--todo-calendar-card-bg); color:var(--text-normal); font-size:var(--font-ui-smaller);
-  line-height:16px; font-variant-numeric:tabular-nums;
+  display:grid; place-items:center; min-inline-size:16px; height:12px;
+  color:var(--text-muted); font-size:var(--font-ui-smaller); line-height:1; font-variant-numeric:tabular-nums;
  }
- .obsidian-todo-view .todo-planner-day-preview:not(:empty) { display:block; width:calc(100% - 4px); padding-inline:3px; background:var(--todo-calendar-card-bg); color:var(--text-normal); border:1px solid var(--todo-calendar-card-border); border-radius:var(--radius-s); font-size:11px; line-height:1.2; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
- .obsidian-todo-view .todo-planner-day-preview[data-completed=true] { text-decoration:line-through; }
+ .obsidian-todo-view .todo-planner-count-dot { width:5px; height:2px; background:currentColor; }
+}
+@container todo-calendar (max-width: 480px) {
+ .obsidian-todo-view .todo-planner-period-label { font-size:var(--font-ui-medium); text-wrap:balance; }
+ .obsidian-todo-view .todo-planner-monthbar :is(button.todo-quiet-button,button.todo-option-menu) { padding-inline:7px; white-space:nowrap; font-size:var(--font-ui-small); }
 }
 :is(.obsidian-todo-view, .todo-embedded) .todo-recurring-mark, .obsidian-todo-view .todo-repeat-trigger, .obsidian-todo-view .todo-repeat-field .todo-property-action { display:inline-flex; align-items:center; gap:5px; }
 :is(.obsidian-todo-view, .todo-embedded) .todo-progress-mark { color:color-mix(in srgb, var(--color-blue) 35%, var(--text-normal)); }
 .obsidian-todo-view .todo-status-field .todo-option-menu { max-width:100%; }
-:is(.obsidian-todo-view, .todo-embedded) .todo-capture-suggestion { grid-column:1 / -1; justify-self:start; max-width:100%; }
+:is(.obsidian-todo-view, .todo-embedded) .todo-capture-suggestion { grid-column:1 / -1; justify-self:start; max-width:100%; gap:8px; white-space:normal; overflow-wrap:anywhere; }
+.is-mobile .todo-quick-add .todo-capture-suggestion { min-height:44px; }
 .todo-modal-viewport .todo-plugin-modal.todo-repeat-modal { width:min(360px, 100%); }
 .todo-repeat-picker { display:grid; gap:12px; font-size:var(--font-ui-medium); }
 .todo-repeat-modal .todo-repeat-picker :is(button, input, select) { font-size:inherit; }
@@ -674,7 +719,10 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .todo-repeat-custom { display:grid; gap:14px; }
 .todo-repeat-interval, .todo-repeat-interval label { display:flex; align-items:center; gap:8px; }
 .todo-repeat-interval { flex-wrap:wrap; }
-.todo-repeat-interval :is(input, select) { min-height:36px; }
+.todo-repeat-interval :is(input, select) {
+ min-height:var(--todo-control-height);
+ border-radius:var(--todo-control-radius);
+}
 .todo-repeat-interval input[type=number] { width:4.2em; }
 .todo-repeat-picker fieldset { min-width:0; margin:0; border:0; padding:0; }
 .todo-repeat-weekdays { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:4px; }
@@ -708,15 +756,57 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-ui .todo-list-editor .modal-button-container { margin-top:4px; }
 .todo-list-editor > label:not(.todo-list-title) { display:grid; gap:6px; min-width:0; }
 .todo-list-editor > label > :is(input, textarea) { width:100%; box-sizing:border-box; margin:0; }
-.todo-list-editor .todo-list-title { display:flex; align-items:center; gap:10px; min-width:0; border-bottom:1px solid var(--background-modifier-border); }
-.todo-list-editor .todo-list-title:focus-within { border-color:var(--interactive-accent); }
+:is(.todo-list-editor, .todo-smart-form) .todo-list-title { display:flex; align-items:center; gap:10px; min-width:0; border-bottom:1px solid var(--background-modifier-border); }
+:is(.todo-list-editor, .todo-smart-form) .todo-list-title:focus-within { outline:2px solid var(--background-modifier-border-focus, var(--text-muted)); outline-offset:2px; border-radius:var(--radius-s); }
 .todo-list-title .todo-list-marker, .todo-list-title .todo-list-marker svg { width:22px; height:22px; }
-.todo-list-editor .todo-list-title input { flex:1; min-width:0; min-height:42px; padding:4px 0; border:0; background:transparent; box-shadow:none; outline:none; font-size:var(--font-ui-large); font-weight:600; }
+.todo-list-mode {
+ display:flex; align-items:center; gap:12px; min-height:var(--todo-control-height);
+ padding-block-start:4px;
+}
+.todo-list-mode > label { cursor:pointer; flex:1; line-height:var(--todo-control-height); font-size:var(--todo-control-font); }
+.todo-list-form .todo-list-mode > input[type=checkbox] {
+ appearance:none; position:relative; flex:none; margin:0; width:36px; height:22px; border:0; padding:0;
+ background:var(--background-modifier-border-hover); border-radius:12px; cursor:pointer; box-shadow:none;
+}
+.todo-list-form .todo-list-mode > input[type=checkbox]:checked { background:var(--interactive-accent); }
+.todo-list-form .todo-list-mode > input[type=checkbox]::before { content:none; }
+.todo-list-form .todo-list-mode > input[type=checkbox]::after {
+ content:''; display:block; position:absolute; inset:3px auto auto 3px; width:16px; height:16px;
+ background:white; border-radius:50%; mask:none; transform:none; box-shadow:0 1px 3px #0003;
+}
+.todo-list-form .todo-list-mode > input[type=checkbox]:checked::after { left:17px; }
+.todo-list-form .todo-list-mode > input:focus-visible { outline:2px solid var(--text-accent); outline-offset:2px; }
+@media (forced-colors:active) {
+ .todo-list-form .todo-list-mode > input[type=checkbox] { outline:1px solid ButtonText; }
+ .todo-list-form .todo-list-mode > input[type=checkbox]::after { background:ButtonText; }
+}
+.todo-modal-viewport .todo-list-form-modal .modal-content { overflow:visible; }
+.todo-modal-viewport .todo-plugin-modal.todo-list-form-modal form.todo-list-form { display:flex; flex:0 1 auto; gap:0; }
+.todo-list-form-body {
+ display:grid; grid-template-columns:minmax(0, 1fr); align-content:start; gap:10px;
+ flex:0 1 auto; min-height:0; overflow-x:hidden; overflow-y:auto;
+ margin-inline: -4px -12px; padding:4px 16px 4px 4px;
+ scrollbar-width:thin; scrollbar-color:var(--scrollbar-thumb-bg, var(--background-modifier-border-hover)) transparent;
+}
+.is-mobile .todo-list-form-body { margin-inline-end:-6px; padding-inline-end:10px; }
+.todo-list-form-body [role=alert]:empty { display:none; }
+.obsidian-todo-ui .todo-list-form .todo-list-title,
+.obsidian-todo-ui .todo-list-form .todo-list-title:focus-within {
+ border:0; outline:none; box-shadow:none; background:transparent;
+}
+.obsidian-todo-ui .todo-list-form .todo-list-title > input.todo-list-name,
+.obsidian-todo-ui .todo-list-form .todo-list-title > input.todo-list-name:focus {
+ box-sizing:border-box; margin:0; padding:0; line-height:1.3;
+ border:0; outline:none; box-shadow:none; background:transparent; caret-color:var(--text-normal);
+}
+.todo-list-form .todo-list-title > .todo-list-marker { justify-content:center; }
+.todo-list-form .todo-list-title > .todo-list-marker svg { display:block; }
+:is(.todo-list-editor, .todo-smart-form) .todo-list-title input { flex:1; min-width:0; min-height:max(42px, var(--todo-control-height)); padding:4px 0; border:0; background:transparent; box-shadow:none; outline:none; font-size:var(--font-ui-large); font-weight:600; }
 .todo-appearance { min-width:0; margin:0; padding:0; border:0; display:grid; gap:6px; }
 .todo-appearance-label { margin-block-start:6px; font-size:var(--font-ui-small); color:var(--text-muted); }
 .todo-list-swatches, .todo-icon-grid { display:grid; gap:4px; }
 .todo-list-swatches { grid-template-columns:repeat(11,minmax(0,1fr)); }
-.todo-list-editor button.todo-list-swatch, .todo-icon-grid > button { width:100%; min-width:0; min-height:35px; padding:0; box-shadow:none; background:var(--background-secondary); }
+.todo-appearance button.todo-list-swatch, .todo-icon-grid > button { width:100%; min-width:0; min-height:35px; padding:0; box-shadow:none; background:var(--background-secondary); }
 .todo-appearance .todo-list-swatch .todo-list-marker-dot { width:15px; height:15px; }
 .todo-icon-grid { grid-template-columns:repeat(10,minmax(0,1fr)); min-height:74px; align-content:start; }
 .todo-icon-grid > button { color:var(--todo-list-color, var(--text-normal)); }
@@ -726,11 +816,11 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .todo-icon-pager[hidden] { display:none; }
 .todo-icon-pager button[aria-disabled=true] { opacity:.5; cursor:default; }
 @media (hover:hover) and (pointer:fine) {
- .todo-list-editor button.todo-list-swatch:hover, .todo-icon-grid > button:hover, .todo-icon-pager button[aria-disabled=false]:hover { background:var(--background-modifier-hover); }
+ .todo-appearance button.todo-list-swatch:hover, .todo-icon-grid > button:hover, .todo-icon-pager button[aria-disabled=false]:hover { background:var(--background-modifier-hover); }
 }
 .is-mobile .todo-list-swatches { grid-template-columns:repeat(6,minmax(0,1fr)); }
 .is-mobile .todo-icon-grid { grid-template-columns:repeat(5,minmax(0,1fr)); min-height:188px; }
-.is-mobile :is(.todo-list-editor button.todo-list-swatch,.todo-icon-grid > button) { min-height:44px; }
+.is-mobile :is(.todo-appearance button.todo-list-swatch,.todo-icon-grid > button) { min-height:44px; }
 
 .is-mobile :is(.obsidian-todo-view, .todo-embedded) :is(.todo-check,.todo-task-content) { min-height:44px; }
 .obsidian-todo-view .todo-detail button.todo-property-action {
@@ -769,7 +859,6 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  margin-block-start: 5px;
  padding-inline-start: 8px;
  border-inline-start: 2px solid var(--background-modifier-border-hover, var(--background-modifier-border));
- color: var(--text-muted);
  color: color-mix(in srgb, var(--text-muted) 80%, var(--text-normal));
  font-size: var(--font-ui-smaller);
 }
@@ -837,7 +926,6 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  .obsidian-todo-view .todo-header { gap:6px; }
  .obsidian-todo-view .todo-header .todo-wide-options { display:none; }
  .obsidian-todo-view .todo-header button.todo-compact-options { display:grid; place-items:center; }
- .obsidian-todo-view .todo-planner-month-actions > .todo-planner-undated { display:none; }
 }
 .obsidian-todo-view button.todo-reschedule-trigger { display:inline-flex; align-items:center; gap:6px; color:var(--text-normal); }
 .obsidian-todo-view .todo-reschedule { display:grid; gap:12px; }
@@ -856,11 +944,11 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-view .todo-reschedule-result ul { margin-block:4px 0; padding-inline-start:20px; }
 .obsidian-todo-view .todo-reschedule-row { cursor:pointer; }
 .obsidian-todo-view .todo-reschedule-row .todo-task-content { min-width:0; padding-block:2px; }
-.obsidian-todo-view .todo-reschedule-row:is([data-selected=true],:has(> .todo-reschedule-check > input:focus-visible)) { border-color:var(--interactive-accent); }
+.obsidian-todo-view .todo-reschedule-row:is([data-selected=true],:has(input:focus-visible)) { border-color:var(--interactive-accent); }
 .obsidian-todo-view .todo-reschedule-row[data-selected=true] {
  background:color-mix(in srgb,var(--background-secondary) 90%,var(--interactive-accent));
 }
-.obsidian-todo-view .todo-reschedule-row[data-disabled] { cursor:default; }
+.obsidian-todo-view .todo-reschedule-row[data-disabled=true] { cursor:default; }
 .obsidian-todo-view .todo-reschedule-check { flex:0 0 44px; display:grid; place-items:center; min-height:44px; }
 .obsidian-todo-view .todo-reschedule-check input { cursor:inherit; margin:0; }
 @container (max-width: 400px) {
@@ -874,16 +962,27 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  display:block; padding:0; padding-inline-start:10px; border:0; border-block-end:1px solid var(--background-modifier-border);
  border-radius:0;
 }
-.is-mobile .obsidian-todo-view .todo-reschedule-selection { flex-wrap:nowrap; justify-content:space-between; }
+.is-mobile .obsidian-todo-view .todo-reschedule-selection { flex-wrap:wrap; }
+@container (max-width: 360px) {
+ .is-mobile .obsidian-todo-view .todo-reschedule-selection {
+  display:grid; grid-template-columns:max-content minmax(0, 1fr) max-content; align-items:center;
+ }
+ .is-mobile .obsidian-todo-view .todo-reschedule-selection strong { grid-column:1 / 3; }
+ .is-mobile .obsidian-todo-view .todo-reschedule-selection button:not(.todo-reschedule-close) { justify-self:start; }
+}
+.obsidian-todo-view .todo-reschedule-selection .todo-reschedule-close { margin-inline-start:auto; }
+.todo-date-values { display:grid; gap:1px; min-width:0; text-align:start; line-height:1.2; }
+.todo-date-values > .todo-date-planned { color:var(--text-muted); font-size:var(--font-ui-smaller); }
+.obsidian-todo-view .todo-reschedule:focus { outline:none; }
 .is-mobile .obsidian-todo-view .todo-reschedule-selection button { flex:none; }
 .is-mobile .obsidian-todo-view .todo-reschedule > .todo-reschedule-actions {
  position:sticky; inset-block-end:calc(var(--navbar-height, 44px) + env(safe-area-inset-bottom, 0px) + 8px); z-index:2;
- display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 2fr); align-items:stretch; gap:8px;
+ display:grid; grid-template-columns:minmax(0, 1fr) minmax(0, 1.65fr); align-items:stretch; gap:4px;
  margin:0; padding:6px; border:1px solid var(--background-modifier-border); border-radius:var(--radius-m);
  background:var(--background-primary); box-shadow:var(--shadow-s);
 }
 .obsidian-todo-view .todo-reschedule-actions > button { justify-content:center; text-align:center; }
-.obsidian-todo-view .todo-reschedule-actions > .todo-quiet-button { background:var(--background-secondary); color:var(--text-normal); }
+.obsidian-todo-view .todo-reschedule-actions > .todo-quiet-button { display:inline-flex; align-items:center; gap:6px; background:var(--background-secondary); color:var(--text-normal); }
 .is-mobile .todo-undo-toast[data-above-reschedule] { margin-block-end:60px; }
 
 .todo-plugin-modal .todo-linked-task-form { gap:12px; }
@@ -917,7 +1016,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 }
 .todo-embedded .todo-embed-action:disabled { opacity: var(--disabled-opacity, .5); cursor: default; }
 .todo-embedded .todo-embed-add {
- margin-block-start: 4px; color: var(--text-accent);
+ margin-block-start: 4px;
  color: color-mix(in srgb, var(--text-accent) 72%, var(--text-normal));
 }
 @media (hover: hover) and (pointer: fine) {
@@ -949,7 +1048,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  border: 1px solid var(--background-modifier-border); border-radius: 8px; box-shadow: none;
  background: var(--background-secondary); color: var(--text-normal);
 }
-.todo-insert-task-list .todo-insert-icon { display: grid; place-items: center; color: var(--text-muted); }
+.todo-insert-task-list .todo-insert-icon { display: grid; place-items: center; color: var(--todo-list-color, var(--text-muted)); }
 .todo-insert-task-list .todo-insert-icon svg { width: 18px; height: 18px; }
 .todo-insert-task-list .todo-insert-option small { display: block; margin-block-start: 2px; font-size: var(--font-ui-smaller); color: var(--text-muted); }
 .todo-insert-task-list .todo-insert-replace { justify-self: start; margin-inline-start: 38px; }
@@ -965,11 +1064,9 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .obsidian-todo-view .todo-issue-paths { max-block-size: 9rem; overflow: auto; margin-block-end: 0; }
 .obsidian-todo-view .todo-recovery-link { display: block; white-space: normal; height: auto; text-align: start; overflow-wrap: anywhere; }
 @media (forced-colors: active) {
- .obsidian-todo-view button.todo-planner-day[aria-pressed=true] { border: 2px solid Highlight; }
- .obsidian-todo-view [aria-current=date] > .todo-planner-day-number {
-  border: 1px solid CanvasText;
-  font-weight: 700;
- }
+ .obsidian-todo-view button.todo-planner-day[aria-pressed=true]::after { outline:2px solid Highlight; outline-offset:-2px; }
+ .obsidian-todo-view [aria-current=date] > .todo-planner-day-number { font-weight:700; text-decoration-line:underline; }
+ .obsidian-todo-view .todo-planner-count-dot { forced-color-adjust:none; background:CanvasText; }
 }
 
 .obsidian-todo-view .todo-manual-group { display: grid; gap: 5px; min-width: 0; }
@@ -1030,7 +1127,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  display: flex;
  flex-direction: column;
 }
-.obsidian-todo-view .todo-shell[data-layout=wide] .todo-detail[data-created] {
+.obsidian-todo-view .todo-shell[data-layout=wide] .todo-detail[data-has-created=true] {
  display: flex;
  flex: 1;
  flex-direction: column;
@@ -1043,7 +1140,7 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
  background: var(--background-primary);
 }
 
-.obsidian-todo-ui button:has(> .todo-close-glyph) {
+.obsidian-todo-ui button.todo-glyph-close-button {
  position: relative;
  display: grid;
  place-items: center;
@@ -1057,3 +1154,212 @@ body:not(.is-mobile) .workspace-leaf-content .view-content.obsidian-todo-view { 
 .modal-container.todo-modal-viewport .modal-header-button.mod-close {
  padding: 0;
 }
+
+
+/* Keep focus within the scrollable part of a dialog, even at its edges. */
+.todo-modal-viewport .obsidian-todo-ui :is(.modal-button-container, .todo-dialog-actions, .todo-picker-options) button:focus-visible {
+ outline: 2px solid var(--interactive-accent);
+ outline-offset: -2px;
+}
+.todo-modal-viewport .obsidian-todo-ui button.mod-cta:focus-visible {
+ outline-color: var(--text-on-accent);
+ outline-offset: -4px;
+}
+.todo-modal-viewport .todo-plugin-modal form.todo-smart-form {
+ display: grid;
+ grid-template-columns: minmax(0, 1fr);
+ flex: none;
+ gap: 10px;
+}
+:is(.todo-smart-form, .todo-smart-form .todo-filter-row) > label:not(.todo-list-title) {
+ display: grid;
+ grid-template-columns: minmax(min(6.4em, 40%), 1fr) minmax(0, 2fr);
+ align-items: center;
+ gap: 12px;
+ font-size: var(--todo-control-font);
+ color: var(--text-muted);
+ overflow-wrap: anywhere;
+}
+.todo-smart-form .todo-list-title input { margin: 0; }
+.todo-smart-form .todo-list-title { margin-bottom: 4px; }
+.todo-modal-viewport .todo-smart-form label:not(.todo-list-title) > :is(input:not([type=hidden]), select, button),
+.todo-modal-viewport .todo-linked-task-name input {
+ box-sizing: border-box;
+ width: 100%;
+ min-width: 0;
+ min-height: var(--todo-control-height);
+ height: var(--todo-control-height);
+ margin: 0;
+ padding: 0 10px;
+ border: 1px solid var(--background-modifier-border);
+ border-radius: var(--todo-control-radius);
+ background: var(--background-primary);
+ color: var(--text-normal);
+ box-shadow: none;
+ font: inherit;
+ text-align: start;
+}
+.todo-modal-viewport .todo-smart-form label > :is(select, button) {
+ appearance: none;
+ padding-inline-end: 30px;
+ background: var(--background-secondary);
+ cursor: pointer;
+}
+.todo-smart-form label.todo-choice-filter { position: relative; }
+.todo-smart-form label.todo-choice-filter::after {
+ content: "";
+ position: absolute;
+ inset-inline-end: 13px;
+ width: 6px;
+ height: 6px;
+ border: solid var(--text-muted);
+ border-width: 0 1.5px 1.5px 0;
+ transform: translateY(-2px) rotate(45deg);
+ pointer-events: none;
+}
+.todo-smart-form label > button span {
+ overflow: hidden;
+ text-overflow: ellipsis;
+ white-space: nowrap;
+}
+.todo-modal-viewport .todo-smart-form label > button { justify-content: flex-start; }
+@media (hover: hover) {
+ .todo-modal-viewport .todo-smart-form label > :is(select, button):enabled:hover {
+  background: var(--background-modifier-hover);
+ }
+}
+.todo-modal-viewport .obsidian-todo-ui .todo-repeat-interval input[type=number]:focus,
+.todo-modal-viewport .obsidian-todo-ui .todo-list-editor textarea:focus,
+.todo-modal-viewport .obsidian-todo-ui :is(.todo-smart-form label:not(.todo-list-title), .todo-linked-task-name, .todo-selection-picker) > :is(input:not([type=checkbox]), select, button):focus {
+ outline: 2px solid var(--interactive-accent);
+ outline-offset: -2px;
+ border-color: transparent;
+ box-shadow: none;
+}
+.is-mobile .todo-modal-viewport .todo-smart-form label:not(.todo-list-title) > :is(input, select, button),
+.is-mobile .todo-modal-viewport .todo-linked-task-name input { font-size: 16px; }
+.todo-smart-form p, .todo-smart-form [role=alert] {
+ margin: 0;
+ color: var(--text-muted);
+ font-size: var(--font-ui-small);
+ line-height: 1.45;
+ overflow-wrap: anywhere;
+}
+.todo-smart-form [role=alert]:empty { display: none; }
+.todo-smart-form :is([role=alert], [data-error]) { color: var(--text-error); }
+.obsidian-todo-ui .todo-smart-form .modal-button-container {
+ margin: 2px 0 0;
+ padding-top: 12px;
+ border-top: 1px solid var(--background-modifier-border);
+}
+.obsidian-todo-ui .todo-list-form .modal-button-container { flex:none; margin:6px 0 0; padding-block-start:6px; border-block-start:0; }
+.todo-filter-row:not([hidden]) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-items:center; gap:4px; }
+.todo-smart-form .todo-filter-row[hidden], .todo-smart-form .todo-add-filter-row[hidden] { display:none; }
+.todo-modal-viewport .todo-smart-form .todo-filter-row > button {
+ justify-self:start; width:auto; min-width:var(--todo-control-height); height:var(--todo-control-height);
+ border-radius:var(--todo-control-radius); border:0; box-shadow:none; background-color:transparent; color:var(--text-muted);
+}
+.todo-add-filter-row { position:relative; justify-self:start; }
+.todo-add-filter-row::before {
+ content:'+'; position:absolute; inset-inline-start:9px; top:50%; transform:translateY(-50%);
+ color:var(--text-muted); font:18px/1 var(--font-interface); pointer-events:none;
+}
+.todo-modal-viewport .todo-smart-form button.todo-add-filter {
+ background:var(--background-secondary); border:1px solid var(--background-modifier-border);
+ box-shadow:none; border-radius:var(--todo-control-radius); color:var(--text-normal);
+ padding:0 12px 0 28px; height:var(--todo-control-height); width:auto; cursor:pointer; font-size:var(--todo-control-font);
+}
+.todo-modal-viewport .todo-smart-form button.todo-add-filter:hover { background:var(--background-modifier-hover); }
+.todo-modal-viewport .todo-smart-form button.todo-add-filter:focus-visible,
+.todo-modal-viewport .todo-filter-row > button:focus-visible { outline:2px solid var(--interactive-accent); outline-offset:-2px; }
+.todo-smart-form .todo-appearance { border-block-start:1px solid var(--background-modifier-border); padding-block-start:12px; }
+.todo-modal-viewport .todo-smart-form .todo-filter-row > button:hover { background:var(--background-modifier-hover); }
+.todo-modal-viewport .todo-list-form .modal-button-container button:not(.mod-cta) { background:transparent; box-shadow:none; }
+.todo-new-status { grid-column:1 / -1; font-size:var(--font-ui-small); }
+
+.is-mobile .obsidian-todo-view .todo-reschedule-actions > button {
+ min-height:44px;
+ width:100%;
+ padding-inline:4px;
+}
+
+.todo-relative-repeat { display:flex; gap:8px; align-items:center; min-height:44px; }
+
+.obsidian-todo-view .todo-steps-heading { justify-content:space-between; align-items:center; }
+.obsidian-todo-view .todo-steps-heading .todo-property-label { padding:0; }
+.obsidian-todo-view .todo-steps-heading .todo-step-add { margin-inline-start:auto; }
+.obsidian-todo-view .todo-step .todo-step-grip { cursor:grab; touch-action:none; }
+.obsidian-todo-view .todo-step[data-step-drop=before] { box-shadow:inset 0 2px var(--interactive-accent); }
+.obsidian-todo-view .todo-step[data-step-drop=after] { box-shadow:inset 0 -2px var(--interactive-accent); }
+.obsidian-todo-view .todo-step[data-task-lifted] { opacity:.4; }
+@media (hover:hover) and (pointer:fine) {
+ .obsidian-todo-view .todo-step:not(:hover,:focus-within) .todo-step-grip { opacity:0; }
+}
+
+/* Audit: compact capture, calendar controls, selection and Undo. */
+:is(.obsidian-todo-view, .todo-embedded) .todo-quick-add:focus-within {
+ border-color:var(--background-modifier-border); box-shadow:none;
+}
+:is(.obsidian-todo-view, .todo-embedded) .todo-quick-title-row {
+ display:flex; align-items:center; min-inline-size:0; gap:8px;
+}
+:is(.obsidian-todo-view, .todo-embedded) .todo-quick-title-row input.todo-quick-title {
+ flex:1 1 auto; min-inline-size:0; border-color:transparent; outline:none; box-shadow:none;
+}
+:is(.obsidian-todo-view, .todo-embedded) .todo-quick-title-row .todo-new-status:not(.todo-visually-hidden) {
+ flex:none; margin-inline-end:2px; padding:2px 6px; border-radius:4px;
+ color:var(--text-accent); background:var(--background-modifier-hover); white-space:nowrap;
+}
+@media (forced-colors:active) {
+ :is(.obsidian-todo-view, .todo-embedded) .todo-quick-title-row input.todo-quick-title:focus-visible { outline:2px solid Highlight; outline-offset:-2px; }
+}
+@container todo-calendar (560px < width <= 900px) {
+ .obsidian-todo-view [data-period=week] .todo-planner-cell-head > button.todo-planner-more {
+  grid-column:1 / -1; grid-row:2; justify-self:center;
+ }
+}
+.obsidian-todo-view .todo-planner-agenda button.todo-planner-agenda-more { justify-self:start; min-height:var(--todo-control-height); }
+@media (any-pointer:coarse) {
+ /* Seven adjacent dates must fit in narrow panes without borrowing a neighboring cell's hit area. */
+ .obsidian-todo-view .todo-planner-cell button.todo-planner-day { min-width:0; min-height:44px; }
+ .obsidian-todo-view .todo-planner-cell button.todo-planner-more { min-width:44px; min-height:44px; }
+ .obsidian-todo-view [data-period=week] .todo-planner-cell button.todo-planner-day { min-height:56px; }
+}
+.is-mobile .obsidian-todo-view .todo-reschedule-toolbar { padding:0; }
+.is-mobile .obsidian-todo-view .todo-reschedule-selection {
+ display:flex; flex-wrap:nowrap; align-items:center; gap:4px;
+}
+.is-mobile .obsidian-todo-view .todo-reschedule-selection > strong {
+ flex:1 1 auto; min-inline-size:0; margin-inline:0; padding-inline-start:8px;
+ line-height:1.2; overflow-wrap:anywhere; font-variant-numeric:tabular-nums;
+}
+.is-mobile .obsidian-todo-view .todo-reschedule-selection > :is(.todo-reschedule-select-all,.todo-reschedule-clear) {
+ flex:0 1 auto; min-inline-size:44px; padding-inline:6px; white-space:normal;
+ text-align:center; overflow-wrap:anywhere; line-height:1.2;
+}
+.is-mobile .obsidian-todo-view .todo-reschedule-selection > .todo-reschedule-close {
+ display:grid; place-items:center; flex:0 0 44px; inline-size:44px; padding:0; margin-inline:0;
+}
+.obsidian-todo-ui.todo-undo-toast {
+ display:grid; grid-template-columns:minmax(0,1fr) auto auto; column-gap:4px;
+ max-inline-size:min(34rem,calc(100vw - 32px)); padding:4px 6px 4px 12px;
+ border-radius:12px; background:var(--background-primary-alt,var(--background-secondary));
+}
+.obsidian-todo-ui.todo-undo-toast > span { min-inline-size:0; overflow-wrap:anywhere; line-height:1.32; }
+.obsidian-todo-ui.todo-undo-toast > .todo-quiet-button { padding-inline:9px; font-weight:600; }
+.obsidian-todo-ui.todo-undo-toast > button:focus-visible { outline:2px solid var(--interactive-accent); outline-offset:-2px; }
+.is-mobile .obsidian-todo-ui.todo-undo-toast {
+ --todo-toast-base:calc(var(--navbar-height,44px) + env(safe-area-inset-bottom,0px) + 20px);
+ inset-inline:max(12px,env(safe-area-inset-left,0px)) max(12px,env(safe-area-inset-right,0px));
+ inset-block-end:var(--todo-toast-base); inline-size:fit-content;
+ max-inline-size:100%; margin-inline:auto; padding-inline-start:12px;
+}
+.is-mobile .obsidian-todo-ui.todo-undo-toast[data-above-reschedule] { margin-block-end:60px; }
+.obsidian-todo-view .todo-header button.todo-heading-link { display:inline-grid; grid-template-columns:minmax(0,1fr) max-content; column-gap:6px; align-items:center; }
+.obsidian-todo-view .todo-header .todo-heading-link > .todo-heading-name { display:block; min-inline-size:0; color:inherit; font:inherit; margin:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.obsidian-todo-view .todo-header .todo-heading-link > .todo-heading-arrow { margin:0; display:grid; place-items:center; }
+@container todo-list-pane (max-width:480px) {
+ .obsidian-todo-view .todo-header .todo-heading-link > .todo-heading-name { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; white-space:normal; overflow-wrap:anywhere; text-overflow:clip; }
+}
+.obsidian-todo-view .todo-board-empty-message { color:var(--text-muted); font-size:var(--font-ui-small); margin:0 2px 8px; }
+.obsidian-todo-view .todo-board-card .todo-board-list-label { min-inline-size:0; max-inline-size:min(100%,12ch); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }

@@ -31,3 +31,6 @@ ToDo Dev/
 *.local
 *.log
 coverage/
+
+# Local workspace backup
+/dolith_pracovni_slozka.zip

@@ -33,24 +33,27 @@ export function indexSearch(snapshot: Snapshot): (query: string, order?: TaskOrd
 export function orderTasks(tasks: readonly Task[], order: TaskOrder, direction: SortDirection = 'asc'): Task[] {
  const sign = direction === 'asc' ? 1 : -1;
  return [...tasks].sort((a, b) => {
-  const title = a.title.localeCompare(b.title);
-  const dated = Number(!a.due) - Number(!b.due);
-  const date = a.due && b.due ? a.due.localeCompare(b.due) : 0;
-  if (order === 'title') return sign * title || dated || date || a.path.localeCompare(b.path);
+  const titlePath = () => a.title.localeCompare(b.title) || a.path.localeCompare(b.path);
+  const dateDifference = () => a.due && b.due ? (a.due < b.due ? -1 : a.due === b.due ? 0 : 1) : 0;
+  if (order === 'title') return sign * a.title.localeCompare(b.title) || Number(!a.due) - Number(!b.due) ||
+   dateDifference() || a.path.localeCompare(b.path);
   if (order === 'created' || order === 'completed') {
    const field = order === 'created' ? 'createdAt' : 'completedAt';
    const left = a[field];
    const right = b[field];
    return Number(!left) - Number(!right) || (left && right ? sign * left.localeCompare(right) : 0) ||
-    title || a.path.localeCompare(b.path);
+    titlePath();
   }
   if (order === 'date' && !a.due && !b.due) {
    const creation = Number(!!a.createdAt) - Number(!!b.createdAt) ||
     (a.createdAt && b.createdAt ? a.createdAt.localeCompare(b.createdAt) : 0);
-   return creation || title || a.path.localeCompare(b.path);
+   return creation || titlePath();
   }
-  const time = a.due && a.due === b.due ? (a.taskTime?.value ?? '').localeCompare(b.taskTime?.value ?? '') : 0;
   const importance = order === 'important' ? sign * (Number(!!b.important) - Number(!!a.important)) : 0;
-  return importance || dated || (order === 'date' ? sign * (date || time) : date || time) || title || a.path.localeCompare(b.path);
+  const dated = Number(!a.due) - Number(!b.due);
+  if (importance || dated) return importance || dated;
+  const date = dateDifference() || (a.due && a.due === b.due
+   ? (a.taskTime?.value ?? '').localeCompare(b.taskTime?.value ?? '') : 0);
+  return (order === 'date' ? sign * date : date) || titlePath();
  });
 }

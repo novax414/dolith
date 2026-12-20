@@ -1,3 +1,4 @@
+export const getLanguage = () => 'en';
 export const Platform = { isMobile: false };
 export class App {} export class TFile {} export class Modal { open() {} close() {} }
 export const menus = [];

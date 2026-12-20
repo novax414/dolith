@@ -14,6 +14,7 @@ const historyFormat = new Intl.DateTimeFormat(DATE_LOCALE, { dateStyle: 'medium'
 const weekdayLabel = (day: number): string => weekday.format(new Date(2024, 0, 7 + day, 12));
 
 export function repeatLabel(rule: RepeatRule): string {
+ if (rule.afterCompletion) return rule.interval + ' ' + (rule.interval === 1 ? units[rule.cadence].slice(0, -1) : units[rule.cadence]) + ' after completion';
  const frequency = rule.interval === 1 ? labels[rule.cadence] : 'Every ' + rule.interval + ' ' + units[rule.cadence];
  return rule.cadence === 'weekly' && rule.weekdays?.length ? frequency + ' · ' + rule.weekdays.map(weekdayLabel).join(', ') : frequency;
 }
@@ -27,7 +28,7 @@ export function RepeatPicker({ rule, due, disabled, apply }: {
 }) {
  const seed = due ?? localDate();
  const seedDay = new Date(seed + 'T12:00:00').getDay();
- const isPreset = (value: Cadence) => rule?.cadence === value && rule.interval === 1 &&
+ const isPreset = (value: Cadence) => !rule?.afterCompletion && rule?.cadence === value && rule.interval === 1 &&
   (value !== 'weekly' || rule.weekdays?.length === 1 && rule.weekdays.includes(seedDay));
  const [custom, setCustom] = useState(!!rule && !isPreset(rule.cadence));
  const repeatOptions = useRef<HTMLDivElement>(null);
@@ -45,6 +46,7 @@ export function RepeatPicker({ rule, due, disabled, apply }: {
  }
  const [cadence, setCadence] = useState(rule && rule.cadence !== 'weekdays' ? rule.cadence : 'weekly');
  const [interval, setInterval] = useState(String(rule?.interval ?? 1));
+ const [after, setAfter] = useState(!!rule?.afterCompletion);
  const [weekdays, setWeekdays] = useState<number[]>(rule?.weekdays ?? [seedDay]);
  const [error, setError] = useState('');
  function commit(frequency: Cadence, amount: number, days: number[]): void {
@@ -54,7 +56,7 @@ export function RepeatPicker({ rule, due, disabled, apply }: {
   }
   try {
    const anchor = rule?.cadence === frequency && due ? rule.anchor : seed;
-   const next = readRepeat({ cadence: frequency, interval: frequency === 'weekdays' ? 1 : amount, anchor, weekdays: days });
+   const next = readRepeat({ ...(custom && after && frequency !== 'weekly' && { afterCompletion: true }), cadence: frequency, interval: frequency === 'weekdays' ? 1 : amount, anchor, weekdays: days });
    // A new undated weekly series starts on the next chosen weekday.
    const first = due ?? firstOccurrence(frequency === 'weekly' ? { ...next, interval: 1 } : next, seed);
    apply(!due && frequency === 'weekly' ? { ...next, anchor: first } : next, first);
@@ -79,6 +81,9 @@ export function RepeatPicker({ rule, due, disabled, apply }: {
     <OptionMenu name="Repeat unit" value={cadence} disabled={disabled} change={setCadence}
      options={customUnits}/>
    </div>
+   {cadence !== 'weekly' && <label className="todo-relative-repeat"><input type="checkbox" checked={after} disabled={disabled}
+    onChange={event => setAfter(event.target.checked)}/>Count from completion if late</label>}
+    {after && cadence !== 'weekly' && <p className="todo-muted">Update Dolith on all devices first. Older versions cannot open this schedule.</p>}
    {cadence === 'weekly' && <fieldset><legend>Repeat on</legend><div className="todo-repeat-weekdays">{[1, 2, 3, 4, 5, 6, 0].map(day =>
     <button type="button" key={day} disabled={disabled} aria-pressed={weekdays.includes(day)} onClick={() => setWeekdays(previous =>
      previous.includes(day) ? previous.filter(value => value !== day) : [...previous, day])}>{weekdayLabel(day)}</button>)}</div></fieldset>}

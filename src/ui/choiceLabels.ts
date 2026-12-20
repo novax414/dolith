@@ -16,7 +16,12 @@ export function labelChoices<T extends NoteChoice>(choices: T[]) {
 export function matchChoices<T extends NoteChoice>(choices: ReturnType<typeof labelChoices<T>>, query: string) {
  const needle = searchable(query.trim());
  if (!needle) return choices;
- const rank = (title: string) => title === needle ? 0 : title.startsWith(needle) ? 1 : title.includes(needle) ? 2 : 3;
- return choices.filter(item => item.search.includes(needle))
-  .sort((a, b) => rank(a.searchTitle) - rank(b.searchTitle));
+ const exact: typeof choices = [], prefix: typeof choices = [], title: typeof choices = [], details: typeof choices = [];
+ for (const item of choices) {
+  if (!item.search.includes(needle)) continue;
+  const bucket = item.searchTitle === needle ? exact : item.searchTitle.startsWith(needle) ? prefix
+   : item.searchTitle.includes(needle) ? title : details;
+  bucket.push(item);
+ }
+ return [...exact, ...prefix, ...title, ...details];
 }

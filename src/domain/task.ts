@@ -1,3 +1,4 @@
+import { smartScope, smartPredicate } from './smartList.ts';
 import { isDate, readTaskDateTime } from './taskDates.ts';
 import { readTaskTime } from './reminderTime.ts';
 import { readManagedReminder } from './managedReminder.ts';
@@ -18,7 +19,9 @@ export interface Task {
 	id: string;
 	title: string;
 	status: TaskStatus;
-	due?: string;
+
+ todoPlanned?: string;
+ due?: string;
 	createdAt?: string;
 	completedAt?: string;
 	reminderAt?: string;
@@ -34,11 +37,22 @@ export interface Task {
 }
 export interface TaskList extends ListAppearance { path: string; title: string; archived?: boolean; id?: string }
 export interface Snapshot { tasks: Task[]; lists: TaskList[]; notes: TaskList[]; issues: string[]; recoveries?: TaskList[]; syncConflicts?: TaskList[]; searchBodies?: ReadonlyMap<string, string> }
-export interface NewTask { title: string; due?: string; reminderAt?: string; reminderOffset?: number; taskTime?: TaskTime; repeatRule?: RepeatRule; important?: boolean; lists: string[]; related: string[] }
+export interface NewTask { title: string; status?: 'open' | 'in-progress'; todoPlanned?: string; due?: string; reminderAt?: string; reminderOffset?: number; taskTime?: TaskTime; repeatRule?: RepeatRule; important?: boolean; lists: string[]; related: string[] }
 export type TaskScope = string;
 
 export const NOTE_SCOPE = 'note:';
 export const DAY_SCOPE = 'day:';
+
+// Versioned comparison covers the schedule undo affects; unrelated Markdown edits are preserved.
+export function occurrenceUndoState(task: Pick<Task, 'status' | 'due' | 'repeatRule' | 'todoPlanned' | 'taskTime' | 'reminderOffset' | 'completedAt'>): string {
+ return JSON.stringify([1, task.status, task.due, task.repeatRule, task.todoPlanned, null, task.taskTime, task.reminderOffset, task.completedAt]);
+}
+
+export function restorableOccurrence(task: Task): Occurrence | undefined {
+ const last = task.occurrences?.at(-1);
+ return task.status === 'open' && task.repeatRule && task.due === last?.nextDue &&
+  last?.undoState === occurrenceUndoState(task) ? last : undefined;
+}
 
 export function dueChangeError(task: Pick<Task, 'due' | 'repeatRule' | 'occurrences'>, due?: string): string | undefined {
  if (task.repeatRule && !due) return 'Remove the repeat rule before clearing the due date.';
@@ -60,7 +74,8 @@ export function readTask(path: string, data: Record<string, unknown>): Task {
 		!isTaskStatus(data.status) || typeof data.title !== 'string') {
 		throw new Error('Invalid task properties.');
 	}
-	if (data.due !== undefined && data.due !== null && !isDate(data.due)) throw new Error('Invalid due date.');
+	if (data.todoPlanned != null && !isDate(data.todoPlanned)) throw new Error('Invalid planned date.');
+ if (data.due !== undefined && data.due !== null && !isDate(data.due)) throw new Error('Invalid due date.');
 	if (data.important !== undefined && typeof data.important !== 'boolean') throw new Error('Invalid Important value.');
 	const links = (value: unknown): string[] => {
 		if (value === undefined || value === null) return [];
@@ -81,7 +96,7 @@ export function readTask(path: string, data: Record<string, unknown>): Task {
 		...(createdAt ? { createdAt } : {}), ...(completedAt ? { completedAt } : {}), ...(reminderAt ? { reminderAt } : {}), ...(reminderHandled ? { reminderHandled } : {}), ...(changes ? { reminderNeedsSync: true } : {}),
   ...(taskTime ? { taskTime } : {}), ...(reminderOffset !== undefined ? { reminderOffset } : {}),
 		...(repeatRule ? { repeatRule } : {}), ...(occurrences ? { occurrences } : {}),
-		important: data.important === true, due, lists: links(data.lists), related: links(data.related) };
+		...(isDate(data.todoPlanned) && { todoPlanned: data.todoPlanned }), important: data.important === true, due, lists: links(data.lists), related: links(data.related) };
 }
 export function applyCompletion(data: Record<string, unknown>, id: string, completed: boolean, now: string): void {
  applyTaskStatus(data, id, completed ? 'done' : 'open', now);
@@ -96,10 +111,10 @@ export function applyTaskStatus(data: Record<string, unknown>, id: string, statu
 	if (status === 'done') data.completedAt = now;
 	else delete data.completedAt;
 }
-export const SMART_VIEWS = ['inbox', 'today', 'upcoming', 'important', 'all', 'recurring', 'done'] as const;
+export const SMART_VIEWS = ['inbox', 'my-day', 'today', 'upcoming', 'important', 'all', 'recurring', 'done'] as const;
 export type SmartView = typeof SMART_VIEWS[number];
 export function isSmartView(scope: string): scope is SmartView { return SMART_VIEWS.some(view => view === scope); }
-export const VIEW_TITLES: Record<SmartView, string> = { inbox: 'Inbox', today: 'Today', upcoming: 'Upcoming', important: 'Important', all: 'All tasks', recurring: 'Recurring', done: 'Done' };
+export const VIEW_TITLES: Record<SmartView, string> = { inbox: 'Inbox', 'my-day': 'My Day', today: 'Today', upcoming: 'Upcoming', important: 'Important', all: 'All tasks', recurring: 'Recurring', done: 'Done' };
 export function matchesNoteScope(task: Pick<Task, 'related' | 'lists' | 'due'>, scope: TaskScope): boolean {
  if (scope.startsWith(DAY_SCOPE)) return task.due === scope.slice(DAY_SCOPE.length);
  if (!scope.startsWith(NOTE_SCOPE)) return false;
@@ -114,6 +129,7 @@ function matchesScope(task: Task, scope: TaskScope, today: string, listLink?: st
  switch (scope) {
   case 'all': return true;
   case 'inbox': return task.lists.length === 0;
+  case 'my-day': return task.todoPlanned === today;
   case 'today': return !!task.due && task.due <= today;
   case 'upcoming': return !!task.due && task.due > today;
   case 'important': return task.important === true;
@@ -122,12 +138,14 @@ function matchesScope(task: Task, scope: TaskScope, today: string, listLink?: st
  }
 }
 export function selectTasks(tasks: Task[], scope: TaskScope, listLink?: string, today = localDate()): Task[] {
- return tasks.filter(task => matchesScope(task, scope, today, listLink))
+ const filter = smartScope(scope);
+ const predicate = filter && smartPredicate(filter, today, nextDate(today));
+ return tasks.filter(predicate ?? (task => matchesScope(task, scope, today, listLink)))
   .sort((a, b) => (a.due || '9999').localeCompare(b.due || '9999') || a.title.localeCompare(b.title) || a.id.localeCompare(b.id) || a.path.localeCompare(b.path));
 }
 /** Navigation counts share membership rules, without sorting six unused result arrays. */
 export function smartViewCounts(tasks: Task[], today: string): Record<SmartView, number> {
- const counts: Record<SmartView, number> = { inbox: 0, today: 0, upcoming: 0, important: 0, all: 0, recurring: 0, done: 0 };
+ const counts: Record<SmartView, number> = { inbox: 0, 'my-day': 0, today: 0, upcoming: 0, important: 0, all: 0, recurring: 0, done: 0 };
  for (const task of tasks) for (const scope of SMART_VIEWS) if (matchesScope(task, scope, today)) counts[scope]++;
  return counts;
 }
@@ -149,12 +167,12 @@ export function nextDate(today: string): string {
  if (!isDate(today)) throw new Error('Invalid calendar date.');
  const date = new Date(today + 'T12:00:00'); date.setDate(date.getDate() + 1); return localDate(date);
 }
-export function taskDefaults(scope: string, today: string, day?: string | null): Pick<NewTask, 'due' | 'important' | 'lists' | 'repeatRule'> {
+export function taskDefaults(scope: string, today: string, day?: string | null): Pick<NewTask, 'todoPlanned' | 'due' | 'important' | 'lists' | 'repeatRule'> {
  if (scope === 'recurring') {
   const due = day ?? today;
   return { due, important: false, lists: [], repeatRule: { cadence: 'daily', interval: 1, anchor: due } };
  }
- return { due: day === null ? undefined : day ?? (scope === 'today' ? today : scope === 'upcoming' ? nextDate(today) : undefined), important: scope === 'important', lists: isSmartView(scope) ? [] : [scope] };
+ return { ...(scope === 'my-day' && { todoPlanned: today }), due: day === null ? undefined : day ?? (scope === 'today' ? today : scope === 'upcoming' ? nextDate(today) : undefined), important: scope === 'important', lists: isSmartView(scope) ? [] : [scope] };
 }
 export function dueState(due: string | undefined, today: string): 'overdue' | 'today' | 'future' | '' {
 	return !due ? '' : due < today ? 'overdue' : due === today ? 'today' : 'future';
@@ -174,6 +192,7 @@ export interface TaskStore {
     removeList(plan: import('./listDocument').ListRemoval): Promise<string>;
     trashTask(document: import('./taskDocument').TaskDocument): Promise<void>;
 	createTask(input: NewTask): Promise<string>;
+	duplicateTask(task: Task): Promise<Task>;
 	createList(title: string, appearance?: ListAppearance): Promise<void>;
 	setTaskStatus(task: Task, status: TaskStatus): Promise<import('./taskDocument').TaskDocument>;
 	setCompleted(task: Task, completed: boolean): Promise<import('./taskDocument').TaskDocument>;

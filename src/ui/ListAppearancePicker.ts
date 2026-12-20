@@ -17,6 +17,7 @@ export const LIST_ICONS = [
  'shield', 'key', 'lock', 'paperclip', 'inbox', 'archive', 'check-circle', 'pie-chart',
 ] as const;
 const PAGE_SIZE = 20;
+export const DEFAULT_LIST_ICON = 'list';
 
 export function listNameField(form: HTMLElement, title = '') {
  const row = form.createEl('label', { cls: 'todo-list-title' });
@@ -60,7 +61,8 @@ export function listAppearancePicker(form: HTMLElement, glyph: HTMLElement, init
   const dot = button.createSpan({ cls: 'todo-list-marker todo-list-marker-dot', attr: { 'aria-hidden': 'true' } });
   if (color) dot.dataset.color = color;
   const name = color ? color[0]!.toUpperCase() + color.slice(1) : 'Default color';
-  nameControl(button, name); button.title = name;
+  nameControl(button, name);
+  if (!color) button.title = name; // The neutral swatch is otherwise indistinguishable from a custom choice.
   button.onclick = () => { value = { ...value, color }; update(); };
   return { color, button };
  });
@@ -69,7 +71,7 @@ export function listAppearancePicker(form: HTMLElement, glyph: HTMLElement, init
   for (const element of [glyph, grid]) {
    if (value.color) element.dataset.color = value.color; else delete element.dataset.color;
   }
-  setIcon(glyph, value.icon && available.has(value.icon) ? value.icon : 'list');
+  setIcon(glyph, value.icon && available.has(value.icon) ? value.icon : DEFAULT_LIST_ICON);
   for (const { color, button } of colorButtons) button.setAttribute('aria-pressed', String(color === value.color));
   for (const button of Array.from(grid.querySelectorAll<HTMLButtonElement>('button'))) {
    button.setAttribute('aria-pressed', String((button.dataset.iconId || undefined) === value.icon));
@@ -82,7 +84,7 @@ export function listAppearancePicker(form: HTMLElement, glyph: HTMLElement, init
    const name = icon ? icon.replace(/^lucide-/, '').replaceAll('-', ' ') : 'Reset icon';
    const button = grid.createEl('button', { attr: { type: 'button' } });
    button.dataset.iconId = icon ?? '';
-   setIcon(button, icon && available.has(icon) ? icon : 'list');
+   setIcon(button, icon && available.has(icon) ? icon : DEFAULT_LIST_ICON);
    // The native title is the only hover tooltip. The accessible name uses labelledby.
    nameControl(button, name); button.title = name;
    button.onclick = () => { value = { ...value, icon }; update(); };
@@ -96,5 +98,5 @@ export function listAppearancePicker(form: HTMLElement, glyph: HTMLElement, init
  previous.onclick = () => { if (page > 0) { page--; render(); } };
  next.onclick = () => { if (page < pageCount - 1) { page++; render(); } };
  render();
- return { read: () => value, disable: (disabled: boolean) => { fieldset.disabled = disabled; } };
+ return { element: fieldset, read: () => value, disable: (disabled: boolean) => { fieldset.disabled = disabled; } };
 }

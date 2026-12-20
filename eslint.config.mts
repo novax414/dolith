@@ -21,7 +21,7 @@ export default defineConfig(
 			},
 			parserOptions: {
 				projectService: {
-					allowDefaultProject: ['eslint.config.mts', 'manifest.json', 'scripts/disable-react-dom-scripts.mjs', 'tests/fixtures/*.mjs'],
+					allowDefaultProject: ['eslint.config.mts', 'manifest.json', 'tests/fixtures/*.mjs'],
 				},
 				tsconfigRootDir: import.meta.dirname,
 				extraFileExtensions: ['.json'],

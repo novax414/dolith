@@ -6,6 +6,7 @@ export interface TaskDocument {
 export interface TaskEdit {
  title: string;
  body: string;
+ todoPlanned?: string;
  due?: string;
  reminderAt?: string | null;
  reminderOffset?: number | null;

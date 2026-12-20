@@ -1,9 +1,12 @@
 import { noteIdentitySuffix } from '../domain/noteFilename';
+import { copyBody, copyTitle } from '../domain/taskCopy';
+import { reminderProperties } from '../domain/managedReminder';
+import { NATIVE_REMINDER_PROPERTY } from '../domain/reminderTime';
 import { allowsVault } from '../vaultAccess';
-import { dueChangeError } from '../domain/task';
+import { dueChangeError, occurrenceUndoState } from '../domain/task';
 import { listAppearance } from '../domain/listAppearance';
 import type { ListAppearance } from '../domain/listAppearance';
-import { nextOccurrence, readRepeat } from '../domain/recurrence';
+import { nextOccurrence, readRepeat, storedRepeat } from '../domain/recurrence';
 import { localDate } from '../domain/task';
 import { trashRecoverably } from './trashRecoverably';
 import { bodyOf, noteProperties, resolveNoteLink, wikiLink } from './markdown';
@@ -33,6 +36,8 @@ function comparableTaskSource(source: string): string {
   : entry);
  return editDocument(source, { todoOccurrences: comparable }, bodyOf(source));
 }
+
+type SnapshotLoad = { snapshot: Snapshot; retryNeeded: boolean };
 
 type IndexedNote =
  | { kind: 'task'; task: Task; body: string }
@@ -64,7 +69,9 @@ export class ObsidianTaskStore {
  private readonly listeners = new Set<() => void>();
  private stopWatching?: () => void;
  private revision = 0;
- private loading?: { revision: number; result: Promise<Snapshot> };
+ private loading?: { revision: number; result: Promise<SnapshotLoad | undefined> };
+ private cachedSnapshot?: { revision: number; expiresAt: number; snapshot: Snapshot };
+ private snapshotWriteInProgress = false;
 
  constructor(private readonly app: App, persistFolder = false) {
   this.dataFolder = new DataFolder(app, persistFolder);
@@ -75,7 +82,7 @@ export class ObsidianTaskStore {
   let timer: number | undefined;
   const invalidate = (file?: unknown) => {
    if (file instanceof TFile) { this.readers.delete(file); this.fresh.add(file); }
-   this.revision++;
+   this.invalidateSnapshot();
    // A fixed window coalesces bursts without starving subscribers during continuous sync.
    if (timer === undefined && this.listeners.size) timer = win.setTimeout(() => {
     timer = undefined;
@@ -107,10 +114,19 @@ export class ObsidianTaskStore {
  dispose(): void {
   this.stopWatching?.();
   this.stopWatching = undefined;
+  this.invalidateSnapshot();
   this.listeners.clear();
  }
+ private invalidateSnapshot(): void { this.revision++; this.cachedSnapshot = undefined; }
  private write<T>(operation: () => Promise<T>): Promise<T> {
-  const next = this.mutation.then(operation); this.mutation = next.catch(() => undefined); return next;
+  const next = this.mutation.then(async () => {
+   this.snapshotWriteInProgress = true;
+   this.invalidateSnapshot();
+   try { return await operation(); }
+   finally { this.snapshotWriteInProgress = false; this.invalidateSnapshot(); }
+  });
+  this.mutation = next.catch(() => undefined);
+  return next;
  }
  readList(list: TaskList): Promise<ListDocument> { this.assertAvailable(); return this.lifecycle.read(list); }
  saveList(original: ListDocument, edit: ListEdit): Promise<string | void> { this.assertAvailable(); return this.write(() => this.lifecycle.save(original, edit)); }
@@ -152,14 +168,25 @@ export class ObsidianTaskStore {
   this.assertAvailable();
   for (;;) {
    const revision = this.revision;
+   const cached = this.cachedSnapshot;
+   if (cached?.revision === revision && Date.now() < cached.expiresAt) return cached.snapshot;
    if (this.loading?.revision !== revision) {
-    this.loading = { revision, result: this.buildSnapshot() };
+    this.loading = { revision, result: this.buildSnapshot(() => revision === this.revision) };
    }
    const loading = this.loading;
-   let result: Snapshot;
+   let result: Awaited<typeof loading.result>;
    try { result = await loading.result; }
+   catch (error) {
+    if (revision !== this.revision) continue;
+    throw error;
+   }
    finally { if (this.loading === loading) this.loading = undefined; }
-   if (revision === this.revision) return result;
+   if (result && revision === this.revision) {
+    if (!result.retryNeeded && !this.snapshotWriteInProgress) {
+     this.cachedSnapshot = { revision, expiresAt: Date.now() + 300, snapshot: result.snapshot };
+    }
+    return result.snapshot;
+   }
   }
  }
 
@@ -183,7 +210,8 @@ export class ObsidianTaskStore {
   return pending;
  }
 
- private async buildSnapshot(): Promise<Snapshot> {
+ private async buildSnapshot(isCurrent: () => boolean): Promise<SnapshotLoad | undefined> {
+  let retryNeeded = false;
   const searchBodies = new Map<string, string>();
   const result: Snapshot = { tasks: [], lists: [], notes: [], issues: [], recoveries: [], searchBodies };
   const files = this.app.vault.getMarkdownFiles();
@@ -191,6 +219,7 @@ export class ObsidianTaskStore {
   for (let offset = 0; offset < files.length; offset += batchSize) {
    const batch = files.slice(offset, offset + batchSize);
    const entries = await Promise.all(batch.map(file => this.readIndexed(file)));
+    if (!isCurrent()) return undefined;
    for (const [index, file] of batch.entries()) {
     const entry = entries[index]!;
     const { path, basename } = file;
@@ -209,6 +238,7 @@ export class ObsidianTaskStore {
       result.issues.push(path);
       break;
      case 'unreadable':
+      retryNeeded = true;
       if (path.startsWith(this.dataFolder.path + '/')) { result.issues.push(path); break; }
       // Ordinary notes without readable Properties are still valid link targets.
       result.notes.push({ path, title: basename });
@@ -219,11 +249,11 @@ export class ObsidianTaskStore {
     }
    }
   }
-  await this.projectSyncConflicts(result, searchBodies);
-  return result;
+  if (!await this.projectSyncConflicts(result, searchBodies, isCurrent)) return undefined;
+  return { snapshot: result, retryNeeded };
  }
 
- private async projectSyncConflicts(snapshot: Snapshot, searchBodies: Map<string, string>): Promise<void> {
+ private async projectSyncConflicts(snapshot: Snapshot, searchBodies: Map<string, string>, isCurrent: () => boolean): Promise<boolean> {
   const hidden = new Set<string>();
   const conflicts: TaskList[] = [];
   for (const group of [snapshot.tasks, snapshot.lists]) {
@@ -235,7 +265,9 @@ export class ObsidianTaskStore {
     if (!original?.id || original.id !== copy.id || syncConflictSuffix.test(original.path)) continue;
     hidden.add(copy.path);
     searchBodies.delete(copy.path);
-    if (!await this.equivalentSyncCopies(original, copy)) {
+    const equivalent = await this.equivalentSyncCopies(original, copy);
+     if (!isCurrent()) return false;
+     if (!equivalent) {
      conflicts.push({ path: copy.path, title: copy.title });
     }
    }
@@ -245,6 +277,7 @@ export class ObsidianTaskStore {
    snapshot.lists = snapshot.lists.filter(note => !hidden.has(note.path));
   }
   if (conflicts.length) snapshot.syncConflicts = conflicts;
+   return true;
  }
 
  private async equivalentSyncCopies(original: Task | TaskList, copy: Task | TaskList): Promise<boolean> {
@@ -266,6 +299,10 @@ export class ObsidianTaskStore {
 		this.assertAvailable();
 		const folder = await this.dataFolder.prepare(kind);
 		const source = `---\n${stringifyYaml(data)}---\n\n`;
+		return this.createSource(folder, title, source, identitySuffix);
+ }
+
+ private async createSource(folder: string, title: string, source: string, identitySuffix: string): Promise<TFile> {
 		for (let attempt = 0; ; attempt++) {
 			const path = availableNotePath(this.app, folder, title, undefined, identitySuffix);
 			try { return await this.app.vault.create(path, source); }
@@ -276,6 +313,25 @@ export class ObsidianTaskStore {
 			}
 		}
 	}
+    duplicateTask(task: Task): Promise<Task> {
+        return this.write(async () => {
+            const original = await this.readDocument(task);
+            const title = copyTitle(original.task.title);
+            const id = crypto.randomUUID();
+            const source = editDocument(original.source, {
+                id, title, status: 'open', createdAt: new Date().toISOString(),
+                completedAt: undefined, todoOccurrences: undefined, todoClock: undefined,
+                ...reminderProperties(undefined, ''), todoReminderOffset: undefined,
+                [NATIVE_REMINDER_PROPERTY + '-done']: undefined,
+            }, copyBody(original.body));
+            // Validate before writing. A sibling keeps relative links in Markdown and YAML valid.
+            const copy = readTask(task.path, noteProperties(source));
+            if (copy.id !== id || copy.status !== 'open') throw new Error('Could not prepare an independent task copy.');
+            const folder = task.path.substring(0, task.path.lastIndexOf('/'));
+            const file = await this.createSource(folder, title, source, noteIdentitySuffix(id));
+            return { ...copy, path: file.path, lists: original.task.lists, related: original.task.related };
+        });
+    }
 	async createList(title: string, appearance?: ListAppearance): Promise<void> {
         const name = cleanTitle(title);
         const { color, icon } = listAppearance(appearance?.color, appearance?.icon);
@@ -287,8 +343,12 @@ export class ObsidianTaskStore {
     private async createTaskNow(input: NewTask): Promise<string> {
 		this.assertAvailable();
 		const title = cleanTitle(input.title);
+        if (input.status !== undefined && input.status !== 'open' && input.status !== 'in-progress') {
+            throw new Error('Choose an active status for a new task.');
+        }
         if (input.important !== undefined && typeof input.important !== 'boolean') throw new Error('Invalid Important value.');
-		if (input.due && !isDate(input.due)) throw new Error('Choose a valid due date.');
+		if (input.todoPlanned !== undefined && !isDate(input.todoPlanned)) throw Error('Invalid planned date.');
+  if (input.due && !isDate(input.due)) throw new Error('Choose a valid due date.');
         const repeat = input.repeatRule === undefined ? undefined : readRepeat(input.repeatRule);
         if (repeat && !input.due) throw new Error('Repeating tasks need a due date.');
 		const targets = async (paths: string[], type?: string): Promise<string[]> => Promise.all([...new Set(paths)].map(async path => {
@@ -303,7 +363,7 @@ export class ObsidianTaskStore {
 		// Two disconnected devices can both have an empty destination directory.
 
 		const file = await this.create('Tasks', title, { type: 'todo-task', id, title,
-			status: 'open', createdAt: new Date().toISOString(), ...(input.important ? { important: true } : {}), ...(input.due ? { due: input.due } : {}), ...(repeat ? { todoRepeat: repeat } : {}),
+			status: input.status ?? 'open', createdAt: new Date().toISOString(), ...(input.important ? { important: true } : {}), ...(input.todoPlanned && { todoPlanned: input.todoPlanned }), ...(input.due ? { due: input.due } : {}), ...(repeat ? { todoRepeat: storedRepeat(repeat) } : {}),
             lists, related }, noteIdentitySuffix(id));
 		return file.path;
 	}
@@ -347,6 +407,7 @@ export class ObsidianTaskStore {
         this.assertAvailable();
         const title = cleanTitle(edit.title);
         if (edit.important !== undefined && typeof edit.important !== 'boolean') throw new Error('Invalid Important value.');
+        if (edit.todoPlanned !== undefined && !isDate(edit.todoPlanned)) throw Error('Invalid planned date.');
         const due=edit.due || undefined;
         if (due && !isDate(due)) throw new Error('Choose a valid due date.');
         let file = this.app.vault.getAbstractFileByPath(original.task.path);
@@ -382,8 +443,9 @@ export class ObsidianTaskStore {
             const changes: Record<string, unknown> = {};
             if (title !== raw.title) changes.title = title;
             if (edit.important !== undefined && edit.important !== raw.important) changes.important = edit.important;
+            if ('todoPlanned' in edit && edit.todoPlanned !== raw.todoPlanned) changes.todoPlanned = edit.todoPlanned;
             if (due !== raw.due) changes.due = due;
-            if (JSON.stringify(repeat) !== JSON.stringify(raw.repeatRule)) changes.todoRepeat = repeat;
+            if (JSON.stringify(repeat) !== JSON.stringify(raw.repeatRule)) changes.todoRepeat = storedRepeat(repeat);
             if (JSON.stringify(lists) !== JSON.stringify(raw.lists)) changes.lists = lists;
             if (JSON.stringify(related) !== JSON.stringify(raw.related)) changes.related = related;
             return editDocument(current, changes, edit.body);
@@ -407,7 +469,7 @@ export class ObsidianTaskStore {
                 const current = readTask(file.path, data);
                 const now = new Date();
                 const changes: Record<string, unknown> = {};
-                if (task.id !== current.id || (checkPrevious && task.status !== current.status && current.status !== status)) {
+                if (task.id !== current.id || (checkPrevious && task.status !== current.status)) {
                     throw new Error('The task status changed. Refresh before trying again.');
                 }
                 if (checkPrevious && task.status === 'done' && current.status === 'done' &&
@@ -416,16 +478,21 @@ export class ObsidianTaskStore {
                 }
                 if (current.repeatRule && current.status !== 'done' && status === 'done') {
                     if (data.recurrence || data.repeat || task.id !== current.id || task.due !== current.due ||
+                        task.todoPlanned !== current.todoPlanned ||
                         JSON.stringify(task.repeatRule) !== JSON.stringify(current.repeatRule)) {
                          throw new Error('This occurrence changed. Refresh before completing it.');
                     }
                     if (!current.due) throw new Error('This recurring task has no occurrence to restore.');
-                    const nextDue = nextOccurrence(current.repeatRule, current.due, localDate(now));
-                    if (current.occurrences?.some(entry => entry.plannedFor === current.due)) {
+                    const completedDates = new Set(current.occurrences?.map(entry => entry.plannedFor));
+                    if (completedDates.has(current.due)) {
                          throw new Error('This date already has a completion. Choose a later date or undo the last completion.');
                     }
+                    const nextDue = nextOccurrence(current.repeatRule, current.due, localDate(now), completedDates);
                     const history: unknown[] = Array.isArray(data.todoOccurrences) ? data.todoOccurrences : [];
-                    changes.todoOccurrences = [...history, { plannedFor: current.due, completedAt: now.toISOString(), nextDue, ...(current.status === 'in-progress' ? { previousStatus: current.status } : {}) }];
+                    if (current.todoPlanned) changes.todoPlanned = undefined;
+                    changes.todoOccurrences = [...history, { ...(current.todoPlanned && { previousPlan: current.todoPlanned }), plannedFor: current.due, completedAt: now.toISOString(), nextDue,
+                        undoState: occurrenceUndoState({ ...current, status: 'open', due: nextDue, todoPlanned: undefined }),
+                        ...(current.status === 'in-progress' ? { previousStatus: current.status } : {}) }];
                     changes.due = nextDue;
                     if (current.status === 'in-progress') changes.status = 'open';
                 } else {
@@ -450,13 +517,12 @@ export class ObsidianTaskStore {
                 const data = noteProperties(source);
                 const task = readTask(file.path, data);
                 const history = data.todoOccurrences;
-                const occurrences = task.occurrences;
-                const last = occurrences?.[occurrences.length - 1];
+                const last = task.occurrences?.at(-1);
                 if (!task.repeatRule || !last || !Array.isArray(history) || task.status !== 'open' || task.due !== last.nextDue) {
                     throw new Error('There is no matching occurrence to undo.');
                 }
                 return editDocument(source, {
-                    due: last.plannedFor, ...(last.previousStatus ? { status: last.previousStatus } : {}), todoOccurrences: history.length === 1 ? undefined : history.slice(0, -1),
+                    due: last.plannedFor, ...(last.previousPlan && !task.todoPlanned && { todoPlanned: last.previousPlan }), ...(last.previousStatus ? { status: last.previousStatus } : {}), todoOccurrences: history.length === 1 ? undefined : history.slice(0, -1),
                 }, bodyOf(source));
             });
         });

@@ -1,3 +1,4 @@
+import { nextOccurrence, readRepeat } from '../src/domain/recurrence.ts';
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import { groupTasks, localDate, nextDate, readTask, selectTasks, taskDefaults, smartViewCounts, SMART_VIEWS } from '../src/domain/task.ts';
@@ -57,4 +58,42 @@ void it('handles 5000 tasks with many memberships without duplicating tasks or d
  const counts=smartViewCounts(source,today);assert.equal(counts.all,5000);assert.equal(counts.inbox,0);assert.equal(counts.today,2500);assert.equal(counts.upcoming,2500);
  assert.equal(groupTasks(selectTasks(source,'upcoming',undefined,today),'upcoming',today).length,1);
  assert.equal(new Set(selectTasks(source,'all').map(task=>task.id)).size,5000);
+});
+
+void it('My Day rolls over without moving deadlines or carrying completed work', () => {
+ const planned = task('plan',{todoPlanned:today,due:'2030-01-02'});
+ const source = [...tasks,planned,task('finished',{todoPlanned:today,status:'done'})];
+ assert.deepEqual(selectTasks(source,'my-day',undefined,today),[planned]);
+ assert.equal(selectTasks(source,'my-day',undefined,nextDate(today)).length,0);
+ assert.equal(smartViewCounts(source,today)['my-day'],1);
+ assert.equal(taskDefaults('my-day',today).due,undefined);
+ assert.equal(taskDefaults('my-day',today).todoPlanned,today);
+ assert.deepEqual(selectTasks(source,'today',undefined,today).map(t=>t.id),ids('today'));
+});
+void it('combines relative dates, exact paths, folded title and state in a portable smart list', () => {
+ const match = task('Řešit',{todoPlanned:today,due:nextDate(today),lists:['Work/A.md'],important:true,status:'in-progress'});
+ const scope = 'smart:name: Work\nplanned: today\ndue: tomorrow\nlist: Work/A.md\nimportant: yes\ntext: resit\nstatus: in-progress';
+ assert.deepEqual(selectTasks([...tasks,match,{...match,lists:['A.md']}],scope,undefined,today),[match]);
+ assert.deepEqual(selectTasks([match],scope,undefined,nextDate(today)),[]);
+ for (const extra of ['due: past','unknown: yes','recurring: invalid']) {
+  assert.deepEqual(selectTasks([match],scope+'\n'+extra,undefined,today),[]);
+ }
+});
+
+void it('anchors flexible repeats on late completion without bringing early completions forward', () => {
+ const rule=readRepeat({cadence:'daily',anchor:today,interval:7,afterCompletion:true});
+ assert.equal(nextOccurrence(rule,today,'2026-11-10'),'2026-11-17');
+ assert.equal(nextOccurrence(rule,today,'2026-11-05'),'2026-11-15');
+ assert.equal(nextOccurrence(readRepeat({...rule,cadence:'monthly',interval:1}),today,'2027-01-31'),'2027-02-28');
+ assert.throws(()=>readRepeat({...rule,cadence:'weekly',weekdays:[1]}));
+});
+
+void it('matches exact Smart List due and planned dates independently of the current day', () => {
+ const target = task('target',{due:'2026-11-12',todoPlanned:'2026-11-13'});
+ const wrongPlan = task('wrong-plan',{due:'2026-11-12',todoPlanned:'2026-11-12'});
+ const wrongDue = task('wrong-due',{due:'2026-11-13',todoPlanned:'2026-11-13'});
+ const scope = 'smart:name: Project\nplanned: 2026-11-13\ndue: 2026-11-12';
+ assert.deepEqual(selectTasks([target,wrongPlan,wrongDue],scope,undefined,today),[target]);
+ assert.deepEqual(selectTasks([target],scope,undefined,'2026-12-01'),[target]);
+ assert.deepEqual(selectTasks([target],scope.replace('2026-11-12','2026-02-30'),undefined,today),[]);
 });

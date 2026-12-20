@@ -1,3 +1,4 @@
+import { isWindowElement } from './windowElement';
 export interface DragPoint { x: number; y: number }
 
 export interface DragHandlers {
@@ -36,9 +37,8 @@ export function liftDragPreview(source: HTMLElement, start: DragPoint) {
  const list = source.classList.contains('todo-navigation-list-row');
  const item = source.querySelector<HTMLElement>('.todo-task') ?? source;
  const bounds = item.getBoundingClientRect();
- const layer = doc.createDocumentFragment().createDiv(
-  list ? 'todo-native-navigation todo-list-drag-preview' : 'obsidian-todo-view obsidian-todo-ui todo-task-drag-preview',
- );
+ const layer = doc.body.createDiv();
+ layer.className = list ? 'todo-native-navigation todo-list-drag-preview' : 'obsidian-todo-view obsidian-todo-ui todo-task-drag-preview';
  layer.inert = true;
  layer.setAttribute('aria-hidden', 'true');
  const clone = item.cloneNode(true) as HTMLElement;
@@ -46,11 +46,13 @@ export function liftDragPreview(source: HTMLElement, start: DragPoint) {
  for (const attr of ['id', 'data-task-id', 'data-task-path', 'draggable']) clone.removeAttribute(attr);
  clone.querySelectorAll('[id]').forEach(node => node.removeAttribute('id'));
  if (list) {
-  const nav = layer.createEl('nav', { cls: 'todo-navigation' });
+  const nav = layer.createEl('nav');
+  nav.className = 'todo-navigation';
   nav.append(clone);
  } else {
   // Recreate the ancestors that give cards their spacing, typography, and density.
-  const context = layer.createDiv({ cls: 'todo-shell' });
+  const context = layer.createDiv();
+  context.className = 'todo-shell';
   context.dataset.density = source.closest<HTMLElement>('.todo-shell')?.dataset.density ?? 'normal';
   if (source.matches('.todo-board-card')) context.classList.add('todo-board-card');
   if (source.matches('.todo-planner-task')) context.classList.add('todo-calendar-planning');
@@ -58,7 +60,6 @@ export function liftDragPreview(source: HTMLElement, start: DragPoint) {
  }
  layer.style.width = bounds.width + 'px';
  clone.style.height = bounds.height + 'px';
- doc.body.append(layer);
  source.dataset.taskLifted = 'true';
 
  const x = start.x - bounds.left;
@@ -73,8 +74,8 @@ export function liftDragPreview(source: HTMLElement, start: DragPoint) {
 export function beginPointerDrag(event: PointerEvent, source: HTMLElement, callbacks: DragHandlers): (() => void) | undefined {
  const doc = source.ownerDocument;
  const win = doc.defaultView;
- if (!win || event.button !== 0 || !event.isPrimary || event.pointerType === 'touch' ||
-    (event.target instanceof win.Element && event.target.closest('input, .todo-check, .todo-important'))) return undefined;
+ if (!win || event.button !== 0 || !event.isPrimary || (event.pointerType === 'touch' && !source.classList.contains('todo-step')) ||
+    (isWindowElement(event.target, win) && event.target.closest('input, .todo-check, .todo-important, .todo-step-check, textarea'))) return undefined;
 
  const start = { x: event.clientX, y: event.clientY };
  let point = start;

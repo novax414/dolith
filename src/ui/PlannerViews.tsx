@@ -1,13 +1,15 @@
+import { isWindowElement } from './windowElement';
 import { monthDays, shiftCalendarDay, weekDays } from '../domain/calendarWeek';
 import type { CalendarPeriod } from './viewPreferences';
 import type { WeekStart } from '../domain/calendarWeek';
 import { DATE_LOCALE } from './dateLocale';
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { KeyboardEvent, ReactNode } from 'react';
 import type { Task, TaskStatus } from '../domain/task';
-import { localDate } from '../domain/task';
+import { isDate, localDate } from '../domain/task';
 import { boardGroups } from '../domain/planningViews';
 import { NamedButton } from './NamedButton';
+import { OptionMenu } from './OptionMenu';
 import { Icon } from './Icon';
 import { beginPointerDrag } from './showTaskDragPreview';
 import type { DragHandlers, DragPoint } from './showTaskDragPreview';
@@ -15,8 +17,9 @@ import { registerTouchDrag } from './registerTouchDrag';
 
 type RenderTask = (task: Task) => ReactNode;
 
-export function PlannerBoard({ tasks, completed, render, move, reorder, disabled }: {
- tasks: Task[]; completed: boolean; render: RenderTask;
+export function PlannerBoard({ tasks, completed, render, move, reorder, disabled, add, editing, emptyMessage }: {
+ add?: (status: Exclude<TaskStatus, 'done'>, trigger: HTMLButtonElement) => void; editing: boolean;
+ tasks: Task[]; completed: boolean; render: RenderTask; emptyMessage?: string;
  move: (task: Task, status: TaskStatus) => void | Promise<void>;
  reorder?: (tasks: Task[], from: Task, to: Task, after: boolean) => void; disabled: boolean;
 }) {
@@ -25,7 +28,7 @@ export function PlannerBoard({ tasks, completed, render, move, reorder, disabled
  const drag = useRef<(() => void) | undefined>(undefined);
  const [target, setTarget] = useState<TaskStatus>();
  const [insertion, setInsertion] = useState<{ path: string; after: boolean }>();
- const groups = boardGroups(tasks).filter(group => completed || group.status !== 'done');
+ const groups = useMemo(() => boardGroups(tasks).filter(group => completed || group.status !== 'done'), [tasks, completed]);
  const dragHandlers = (source: HTMLElement, task: Task, siblings: Task[]): DragHandlers => {
   const board = root.current;
   const destination = (element: Element | null) => {
@@ -48,9 +51,16 @@ export function PlannerBoard({ tasks, completed, render, move, reorder, disabled
     const box = card.getBoundingClientRect();
     return box.top + box.height / 2;
    };
-   const hit = element.closest<HTMLElement>('[data-card-path]');
-   const cards = column.querySelectorAll<HTMLElement>('[data-card-path]');
-   const card = hit ?? Array.from(cards).find(item => y < midpoint(item)) ?? cards[cards.length - 1];
+   let card = element.closest<HTMLElement>('[data-card-path]') ?? undefined;
+   if (!card) {
+    // Run the full-column lookup only when the pointer is over a gap, not over a target card.
+    const cards = column.querySelectorAll<HTMLElement>('[data-card-path]');
+    for (let index = 0; index < cards.length; index++) {
+     const candidate = cards.item(index);
+     card = candidate;
+     if (y < midpoint(candidate)) break;
+    }
+   }
    if (!card || card === source) return undefined;
    return { path: card.dataset.cardPath!, after: y >= midpoint(card) };
   };
@@ -77,7 +87,7 @@ export function PlannerBoard({ tasks, completed, render, move, reorder, disabled
  useEffect(() => {
   prepareTouch.current = target => {
    const win = root.current?.ownerDocument.defaultView;
-   if (!win || !(target instanceof win.Element)) return undefined;
+   if (!win || !(isWindowElement(target, win))) return undefined;
    const row = target.closest<HTMLElement>('[data-card-path]');
    if (!row || row.closest('.todo-board') !== root.current) return undefined;
    const group = groups.find(item => item.status === row.closest<HTMLElement>('.todo-board-column')?.dataset.status);
@@ -90,11 +100,20 @@ export function PlannerBoard({ tasks, completed, render, move, reorder, disabled
   if (root.current && !disabled) return registerTouchDrag(root.current, target => prepareTouch.current?.(target), 'board');
   return undefined;
  }, [disabled]);
- return <div className="todo-board" ref={root}>
-  {groups.map(group =>
-   <section key={group.status} aria-labelledby={headingId + group.status} className="todo-board-column" data-status={group.status}
+ return <>
+  {emptyMessage && groups.every(group => !group.tasks.length) && <p className="todo-board-empty-message">{emptyMessage}</p>}
+  <div className="todo-board" ref={root} data-board-creation={!!add || undefined}>
+  {groups.map(group => {
+   const status = group.status;
+   return <section key={group.status} aria-labelledby={headingId + group.status} className="todo-board-column" data-status={group.status}
     data-drop-target={target === group.status}>
-    <h2><span className="todo-status-dot" aria-hidden="true"/><span id={headingId + group.status}>{group.title}</span><span className="todo-board-count">{group.tasks.length}</span></h2>
+    <div className="todo-board-heading">
+     <h2><span className="todo-status-dot" aria-hidden="true"/><span id={headingId + status}>{group.title}</span><span className="todo-board-count">{group.tasks.length}</span></h2>
+     {add && status !== 'done' && <NamedButton type="button" className="todo-icon-button"
+      label={'Add task to ' + group.title} disabled={disabled || editing} onClick={event => add(status, event.currentTarget)}>
+      <Icon name="plus" size={16}/>
+     </NamedButton>}
+    </div>
     <div className="todo-board-cards">
      {group.tasks.map(task => <div className="todo-board-card" key={task.path} data-card-path={task.path} data-task-reorder={!disabled || undefined}
        data-drop={insertion?.path === task.path ? insertion.after ? 'after' : 'before' : undefined}
@@ -107,14 +126,18 @@ export function PlannerBoard({ tasks, completed, render, move, reorder, disabled
       {render(task)}
      </div>)}
     </div>
-   </section>)}
- </div>;
+   </section>;
+  })}
+  </div>
+ </>;
 }
 
 const monthLabel = new Intl.DateTimeFormat(DATE_LOCALE, { month: 'long', year: 'numeric', calendar: 'gregory' });
 const dayLabel = new Intl.DateTimeFormat(DATE_LOCALE, { dateStyle: 'full', calendar: 'gregory' });
 const weekRange = new Intl.DateTimeFormat(DATE_LOCALE, { day: 'numeric', month: 'short', calendar: 'gregory' });
 const weekLabel = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: 'short' });
+const periodChoices = [{ value: 'week', label: 'Week' }, { value: 'month', label: 'Month' }] as const;
+const agendaPageSize = 100;
 const dayOffsets: Readonly<Record<string, number>> = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 };
 function shiftMonth(date: string, offset: number): Date {
  const result = new Date(date + 'T12:00:00');
@@ -124,22 +147,24 @@ function shiftMonth(date: string, offset: number): Date {
 }
 export interface CalendarSelection { day: string; undated: boolean }
 
-export function PlannerCalendar({ tasks, today, showCompleted, render, open, selection, select, undatedLabel, toggleUndated, reschedule, actions, disabled, period = 'week', togglePeriod, weekStart = 1 }: {
- tasks: Task[]; today: string; showCompleted: boolean; render: RenderTask; weekStart?: WeekStart; period?: CalendarPeriod; togglePeriod: () => void;
+export function PlannerCalendar({ tasks, today, showCompleted, render, open, selection, select, undatedLabel, toggleUndated, reschedule, actions, disabled, period, choosePeriod, weekStart = 1 }: {
+ tasks: Task[]; today: string; showCompleted: boolean; render: RenderTask; weekStart?: WeekStart; period: CalendarPeriod; choosePeriod: (period: CalendarPeriod) => void;
  open: (task: Task) => void; selection: CalendarSelection; select: (value: CalendarSelection) => void; undatedLabel?: string; toggleUndated: () => void;
  reschedule: (task: Task, date: string) => Promise<boolean>; actions: (event: MouseEvent, task: Task) => void; disabled: boolean;
 }) {
  const { day: selected, undated } = selection;
  const expanded = period === 'month';
  const gridId = useId();
+ const periodId = useId();
  const agenda = useRef<HTMLElement>(null);
  const grid = useRef<HTMLDivElement>(null);
+ const todayButton = useRef<HTMLButtonElement>(null);
  const drag = useRef<(() => void) | undefined>(undefined);
  const [dropDay, setDropDay] = useState<string>();
  useEffect(() => () => drag.current?.(), [selected, period]);
  const activeDay = new Date(selected + 'T12:00:00');
  const first = shiftMonth(selected, 0);
- const days = expanded ? monthDays(first, weekStart) : weekDays(activeDay, weekStart);
+ const days = expanded ? monthDays(first, weekStart, true) : weekDays(activeDay, weekStart);
  const periodLabel = expanded ? monthLabel.format(first) : weekRange.formatRange(days[0]!, days[6]!);
  const { scheduled, history } = useMemo(() => {
   const scheduled = new Map<string, Task[]>();
@@ -155,64 +180,98 @@ export function PlannerCalendar({ tasks, today, showCompleted, render, open, sel
   }
   return { scheduled, history };
  }, [tasks, showCompleted]);
- function pick(date: string): void {
+ function pick(date: string): boolean {
+  if (!isDate(date)) return false;
   select({ day: date, undated: false });
+  return true;
  }
  function moveDay(event: KeyboardEvent<HTMLButtonElement>, day: Date): void {
   const offset = dayOffsets[event.key];
   if (typeof offset !== 'number' || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
   event.preventDefault();
   const date = localDate(shiftCalendarDay(day, offset));
-  pick(date);
+  if (!pick(date)) return;
   event.currentTarget.ownerDocument.defaultView?.requestAnimationFrame(() => {
    grid.current?.querySelector<HTMLButtonElement>('button[data-date="' + date + '"]')?.focus();
   });
  }
- const revealAgenda = useCallback(() => {
+ const revealAgenda = useCallback((focusHeading = false) => {
   const win = agenda.current?.ownerDocument.defaultView;
   if (!win) return;
-  const frame = win.requestAnimationFrame(() => agenda.current?.scrollIntoView({ block: 'nearest' }));
+  const frame = win.requestAnimationFrame(() => {
+   if (focusHeading) agenda.current?.querySelector('h2')?.focus({ preventScroll: true });
+   agenda.current?.scrollIntoView({ block: 'nearest' });
+  });
   return () => win.cancelAnimationFrame(frame);
  }, []);
  useEffect(() => undated ? revealAgenda() : undefined, [undated, revealAgenda]);
  const visible = scheduled.get(undated ? '' : selected) ?? [];
  const past = undated ? [] : history.get(selected) ?? [];
- const navigate = (offset: number) => pick(localDate(expanded ? shiftMonth(selected, offset) : shiftCalendarDay(activeDay, offset * 7)));
+ const agendaKey = undated ? 'undated' : selected;
+ const fullCount = visible.length + past.length;
+ const [agendaPage, setAgendaPage] = useState<{ key: string; limit: number }>();
+ const agendaFocus = useRef<{ key: string; index: number }>(null);
+ const agendaLimit = agendaPage?.key === agendaKey ? agendaPage.limit : agendaPageSize;
+ const moreCount = Math.min(agendaPageSize, fullCount - agendaLimit);
+ useLayoutEffect(() => {
+  if (agendaPage && agendaPage.key !== agendaKey) {
+   agendaFocus.current = null;
+   setAgendaPage(undefined);
+   return;
+  }
+  const request = agendaFocus.current;
+  if (!request || request.key !== agendaKey) return;
+  agendaFocus.current = null;
+  const row = agenda.current?.querySelector('.todo-task-list')?.children[request.index];
+  const target = row?.matches('button') ? row as HTMLButtonElement : row?.querySelector<HTMLButtonElement>('button.todo-task-content');
+  (target ?? agenda.current?.querySelector('h2'))?.focus({ preventScroll: true });
+  target?.scrollIntoView({ block: 'nearest' });
+ }, [agendaKey, agendaPage]);
+ const destination = (offset: number) => localDate(expanded ? shiftMonth(selected, offset) : shiftCalendarDay(activeDay, offset * 7));
+ const previous = destination(-1), next = destination(1);
  return <section className="todo-calendar-planning" data-period={period}>
   <div className="todo-planner-monthbar">
-   <NamedButton className="todo-quiet-button todo-planner-period" type="button"
-    label={(expanded ? 'Show week' : 'Show month') + ', ' + periodLabel}
-    aria-expanded={expanded} aria-controls={gridId} onClick={togglePeriod}>
-    <span className="todo-planner-period-label" aria-live="polite">{periodLabel}</span>
-    <Icon name="back" size={16}/>
-   </NamedButton>
-   <div className="todo-planner-month-actions">
-    <button className="todo-quiet-button" type="button" onClick={() => pick(today)}>Today</button>
+   <div className="todo-planner-period-nav">
+    <h2 id={periodId} className="todo-planner-period-label" aria-live="polite">{periodLabel}</h2>
     <div className="todo-planner-month-arrows">
-     <NamedButton className="todo-icon-button" type="button" label={'Previous ' + period} onClick={() => navigate(-1)}><Icon name="back"/></NamedButton>
-     <NamedButton className="todo-icon-button todo-calendar-next" type="button" label={'Next ' + period} onClick={() => navigate(1)}><Icon name="back"/></NamedButton>
+     <NamedButton className="todo-icon-button" type="button" label={'Previous ' + period} disabled={!isDate(previous)} onClick={() => pick(previous)}><Icon name="back"/></NamedButton>
+     <NamedButton className="todo-icon-button todo-calendar-next" type="button" label={'Next ' + period} disabled={!isDate(next)} onClick={() => pick(next)}><Icon name="back"/></NamedButton>
     </div>
-    {undatedLabel && <button type="button" className="todo-quiet-button todo-planner-undated" aria-pressed={undated} onClick={toggleUndated}>{undatedLabel}</button>}
+    <button ref={todayButton} className="todo-quiet-button todo-planner-today" type="button" onClick={() => pick(today)}>Today</button>
+   </div>
+   <div className="todo-planner-month-actions">
+    <OptionMenu name="Calendar view" value={period} options={periodChoices} change={choosePeriod}/>
+    {undatedLabel && <button type="button" className="todo-quiet-button todo-planner-undated" aria-pressed={undated} onClick={() => {
+     if (undated && !visible.length) todayButton.current?.focus({ preventScroll: true });
+     toggleUndated();
+    }}>{undatedLabel}</button>}
    </div>
   </div>
-  <div className="todo-planner-weekdays" aria-hidden="true">{days.slice(0, 7).map(day => <span key={day.getDay()}>{weekLabel.format(day)}</span>)}</div>
-  <div className="todo-planner-grid" id={gridId} ref={grid}>
+  <div className="todo-planner-frame">
+  {expanded && <div className="todo-planner-weekdays" aria-hidden="true">{days.slice(0, 7).map(day => <span key={day.getDay()}>{weekLabel.format(day)}</span>)}</div>}
+  <div className="todo-planner-grid" id={gridId} ref={grid} role="group" aria-labelledby={periodId}>
    {days.map(day => {
     const date = localDate(day);
+    const supportedDay = isDate(date);
     const entries = [
      ...(scheduled.get(date) ?? []).map(task => ({ task, completed: task.status === 'done', historic: false })),
      ...(history.get(date) ?? []).map(task => ({ task, completed: true, historic: true })),
     ];
     return <div key={date} className="todo-planner-cell" data-outside={expanded && day.getMonth() !== first.getMonth()}
-     data-selected={!undated && selected === date} data-drop-target={dropDay === date} data-drop-date={date}>
-     <NamedButton className="todo-planner-day" type="button" aria-current={date === today ? 'date' : undefined}
+     data-selected={!undated && selected === date} data-drop-target={dropDay === date} data-drop-date={supportedDay ? date : undefined}>
+     <div className="todo-planner-cell-head">
+     <NamedButton className="todo-planner-day" type="button" disabled={!supportedDay} aria-current={date === today ? 'date' : undefined}
       aria-pressed={!undated && selected === date} data-date={date} tabIndex={selected === date ? 0 : -1}
       onKeyDown={event => moveDay(event, day)} label={dayLabel.format(day) + (entries.length ? ', ' + entries.length + (entries.length === 1 ? ' task' : ' tasks') : '')} onClick={() => pick(date)}>
+      {!expanded && <span className="todo-planner-weekday" aria-hidden="true">{weekLabel.format(day)}</span>}
       <span className="todo-planner-day-number">{day.getDate()}</span>
-      {expanded ? <span className="todo-planner-day-preview" aria-hidden="true" data-completed={entries[0]?.completed}>
-       {entries[0]?.task.title}
-      </span> : entries.length > 0 && <span className="todo-planner-day-count" aria-hidden="true">{entries.length}</span>}
+      {entries.length > 0 && <span className="todo-planner-day-count" aria-hidden="true">
+       {entries.length > 1 ? entries.length : <span className="todo-planner-count-dot"/>}
+      </span>}
      </NamedButton>
+     {entries.length > 2 && <NamedButton type="button" className="todo-planner-more"
+      label={entries.length - 2 + ' more tasks, ' + dayLabel.format(day)} onClick={event => { pick(date); revealAgenda(event.detail === 0); }}>+{entries.length - 2}</NamedButton>}
+     </div>
      <div className="todo-planner-cell-tasks">
       {entries.slice(0, 2).map(({ task, completed, historic }) => <button type="button" key={task.path + ':' + historic}
        className="todo-planner-task" data-todo-touch-menu={!historic && !disabled || undefined} data-completed={completed} onClick={() => open(task)}
@@ -246,19 +305,26 @@ export function PlannerCalendar({ tasks, today, showCompleted, render, open, sel
        {historic ? <Icon name="check" size={12}/> : task.repeatRule ? <Icon name="repeat" size={12}/> : null}
        <span>{task.title}</span>
       </button>)}
-      {entries.length > 2 && <button type="button" className="todo-planner-more" onClick={() => { pick(date); revealAgenda(); }}>+{entries.length - 2} more</button>}
      </div>
     </div>;
    })}
   </div>
+  </div>
   <section ref={agenda} className="todo-planner-agenda">
-   <h2 aria-live="polite">{undated ? 'No date' : dayLabel.format(new Date(selected + 'T12:00:00'))}</h2>
-   {!!(visible.length || past.length) && <div className="todo-task-list">
-    {visible.map(render)}
-    {past.map((task, index) => <button key={task.path + ':' + index} className="todo-quiet-button todo-occurrence-marker" type="button"
+   <div className="todo-planner-agenda-heading">
+    <h2 tabIndex={-1} aria-live="polite">{undated ? 'No date' : dayLabel.format(new Date(selected + 'T12:00:00'))}</h2>
+    {!!fullCount && <span className="todo-muted">{fullCount} {fullCount === 1 ? 'task' : 'tasks'}</span>}
+   </div>
+   {!!fullCount && <div className="todo-task-list">
+    {visible.slice(0, agendaLimit).map(render)}
+    {past.slice(0, Math.max(0, agendaLimit - visible.length)).map((task, index) => <button key={task.path + ':' + index} className="todo-quiet-button todo-occurrence-marker" type="button"
      onClick={() => open(task)}>Completed · {task.title}</button>)}
    </div>}
-   {!visible.length && !past.length && <p className="todo-muted">No tasks</p>}
+   {moreCount > 0 && <button type="button" className="todo-quiet-button todo-planner-agenda-more" onClick={() => {
+    agendaFocus.current = { key: agendaKey, index: agendaLimit };
+    setAgendaPage({ key: agendaKey, limit: agendaLimit + moreCount });
+   }}>Show {moreCount} more</button>}
+   {!fullCount && <p className="todo-muted">{undated ? 'No tasks without a due date' : tasks.length ? 'No tasks scheduled for this day' : 'No tasks in this view'}</p>}
   </section>
  </section>;
 }

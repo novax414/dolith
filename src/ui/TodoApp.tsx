@@ -1,3 +1,6 @@
+import { bulkTasks } from '../application/bulkTasks';
+import type { BulkChange, BulkTaskReceipt } from '../application/bulkTasks';
+import { resolveEmbeddedSmartScope } from '../domain/noteTaskBlock';
 import { RescheduleTasks } from './RescheduleTasks';
 import { applyDateMoves } from '../application/rescheduleTasks';
 import type { DateMove, DateMoveResult } from '../application/rescheduleTasks';
@@ -6,17 +9,17 @@ import type { PickRepeat } from './RepeatField';
 import type { WeekStart } from '../domain/calendarWeek';
 import { DATE_LOCALE } from './dateLocale';
 import { Menu, Notice, Platform } from 'obsidian';
-import { showMenu } from './showMenu';
+import { addMenuHeading, showMenu } from './showMenu';
 import { STATUS_LABELS, TASK_STATUSES } from '../domain/task';
 import { OptionMenu } from './OptionMenu';
 import type { TaskStatus } from '../domain/task';
-import { olderOverdueCutoff, PLANNER_LAYOUTS, planningTasks } from '../domain/planningViews';
+import { olderOverdueCutoff, PLANNER_LAYOUTS } from '../domain/planningViews';
 import { PlannerBoard, PlannerCalendar } from './PlannerViews';
 import type { CalendarSelection } from './PlannerViews';
 import { defaultViewPreference, OVERDUE_RANGES, readViewPreferences, taskViewPreference } from './viewPreferences';
 import type { ViewPreference } from './viewPreferences';
-import type { TaskDocument } from '../domain/taskDocument';
-import { orderTasks, indexSearch, TASK_ORDERS } from '../domain/taskSearch';
+import { completeNoteTask } from '../application/completeNoteTask';
+import { indexSearch, TASK_ORDERS } from '../domain/taskSearch';
 import type { SortDirection, TaskOrder } from '../domain/taskSearch';
 import { flushSync } from 'react-dom';
 import { NamedButton } from './NamedButton';
@@ -27,9 +30,9 @@ import { UndoToast } from './UndoToast';
 import type { DateActions } from './DateField';
 import type { PickSelection } from './SelectionPicker';
 import { watchLocalDay } from './watchLocalDay';
-import { DAY_SCOPE, NOTE_SCOPE, groupTasks, isDate, isSmartView, taskDefaults, VIEW_TITLES } from '../domain/task';
+import { useTaskSnapshot } from './useTaskSnapshot';
+import { DAY_SCOPE, NOTE_SCOPE, isDate, isSmartView, taskDefaults, VIEW_TITLES } from '../domain/task';
 import type { ShowTaskMenu, TaskActionHandlers } from './NativeActions';
-import type { TaskList } from '../domain/task';
 import { usePaneLayout } from './usePaneLayout';
 import { DetailSplitter } from './DetailSplitter';
 import { clampDetailWidth, detailWidthLimit, readDetailWidth } from './detailPaneWidth';
@@ -37,13 +40,20 @@ import { renamedRoute } from './renamedRoute';
 import type { RenderMarkdown } from './MarkdownPreview';
 import { TaskDetail } from './TaskDetail';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { localDate, selectTasks } from '../domain/task';
-import type { NewTask, Snapshot, Task, TaskStore } from '../domain/task';
+import { localDate } from '../domain/task';
+import type { NewTask, Task, TaskStore } from '../domain/task';
 import { performChange } from './performChange';
+import { recoveryDraftText } from '../application/draftRecoveryExport';
+import { DraftStorageWarning } from './DraftStorageWarning';
 import { TaskForm } from './TaskForm';
+import type { TaskFormControls } from './TaskForm';
+import { TaskEmptyState, taskEmptyMessages } from './TaskEmptyState';
 import { TaskRow } from './TaskRow';
+import { navigateTaskRows } from './taskListKeys';
+import type { ManagedList } from '../domain/listNavigation';
 import { ManualTaskGroup } from './ManualTaskGroup';
-import { moveWithinOrder, orderByKeys } from '../domain/manualOrder';
+import { moveWithinOrder } from '../domain/manualOrder';
+import { pageTaskGroups, projectPlannerTasks, projectTaskGroups } from '../application/taskViewProjection';
 
 const sortLabels: Record<TaskOrder | 'manual', string> = { manual: 'Manual order', date: 'Due date', title: 'Title', important: 'Importance', created: 'Date created', completed: 'Date completed' };
 const directionLabels: Record<TaskOrder, Record<SortDirection, string>> = {
@@ -55,10 +65,9 @@ const directionLabels: Record<TaskOrder, Record<SortDirection, string>> = {
 };
 const TASKS_PER_PAGE = 100;
 const taskCountLabel = new Intl.NumberFormat(DATE_LOCALE);
-const EMPTY: Snapshot = { tasks: [], lists: [], notes: [], issues: [] };
 const moveDate = new Intl.DateTimeFormat(DATE_LOCALE, { day: 'numeric', month: 'short', year: 'numeric' });
 const groupDate = new Intl.DateTimeFormat(DATE_LOCALE, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-export function TodoApp({ weekStart, store, openNote, scope, showNavigation, renderMarkdown, confirmDiscard, editor, navigationRevision, showTaskMenu, showListMenu, dateActions, pickSelection, pickRepeat, suggestDates, showDrafts, initialDetailWidth, saveDetailWidth, initialViewPreferences, saveViewPreference }: { weekStart?: WeekStart; initialViewPreferences?: unknown; saveViewPreference?: (key: string, scope: string, change: Partial<ViewPreference>) => ViewPreference; initialDetailWidth?: unknown; saveDetailWidth?: (width: number) => void; dateActions: DateActions; pickSelection: PickSelection; pickRepeat: PickRepeat; suggestDates?: () => boolean; showDrafts: (event: MouseEvent, drafts: { title: string; open: () => void }[]) => void; showTaskMenu: ShowTaskMenu; showListMenu: (event: MouseEvent, list: TaskList) => void; navigationRevision: number; editor: DetailEditor; renderMarkdown: RenderMarkdown; confirmDiscard: (callback: () => void) => void; store: TaskStore; openNote: (path: string) => void; scope: string; showNavigation: () => void }) {
+export function TodoApp({ managedSmartList, watchNote, followRoute, weekStart, store, openNote, scope, showNavigation, renderMarkdown, confirmDiscard, editor, navigationRevision, showTaskMenu, showListMenu, dateActions, pickSelection, pickRepeat, suggestDates, keepAdding, bindAddShortcut, showDrafts, initialDetailWidth, saveDetailWidth, initialViewPreferences, saveViewPreference }: { watchNote?: (change: (scope: string) => void) => () => void; followRoute?: (scope: string) => void; weekStart?: WeekStart; initialViewPreferences?: unknown; saveViewPreference?: (key: string, scope: string, change: Partial<ViewPreference>) => ViewPreference; initialDetailWidth?: unknown; saveDetailWidth?: (width: number) => void; dateActions: DateActions; pickSelection: PickSelection; pickRepeat: PickRepeat; suggestDates?: () => boolean; keepAdding?: () => boolean; bindAddShortcut?: TaskFormControls['bindAddShortcut']; showDrafts: (event: MouseEvent, drafts: { title: string; open: () => void }[]) => void; showTaskMenu: ShowTaskMenu; managedSmartList?: Extract<ManagedList, { kind: 'smart' }>; showListMenu: (event: MouseEvent, target: ManagedList) => void; navigationRevision: number; editor: DetailEditor; renderMarkdown: RenderMarkdown; confirmDiscard: (callback: () => void) => void; store: TaskStore; openNote: (path: string) => void; scope: string; showNavigation: () => void }) {
 	const { root, width, wide, density } = usePaneLayout();
     const headingId = useId();
     const detailPaneId = useId();
@@ -75,24 +84,48 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
     const [dateUndo, setDateUndo] = useState<{ moves: DateMove[]; message: string }>();
     const rescheduleButton = useRef<HTMLButtonElement>(null);
     const viewOptionsButton = useRef<HTMLButtonElement>(null);
+    const displayOptionsButton = useRef<HTMLButtonElement>(null);
     const heading = useRef<HTMLHeadingElement>(null);
     const restoreRescheduleFocus = useRef(false);
-    const [viewPreferences, setViewPreferences] = useState(() => readViewPreferences(initialViewPreferences));
+    const storedViewPreferences = useMemo(() => readViewPreferences(initialViewPreferences), [initialViewPreferences]);
+    const [viewOverrides, setViewOverrides] = useState<{ base: unknown; values: typeof storedViewPreferences }>();
+    const viewPreferences = viewOverrides && viewOverrides.base === initialViewPreferences ? viewOverrides.values : storedViewPreferences;
     const [searchStatus, setSearchStatus] = useState<'any' | Task['status']>('any');
     const searching = scope === 'search';
     const returnScroll = useRef<number | undefined>(undefined);
-	const [snapshot, setSnapshot] = useState(EMPTY);
-	const [loaded, setLoaded] = useState(false);
-    const [completedOccurrence, setCompletedOccurrence] = useState<TaskDocument>();
+	const { snapshot, loaded, loadError, refresh } = useTaskSnapshot(store, editor);
+    const [bulkUndo, setBulkUndo] = useState<BulkTaskReceipt>();
 
-	const [editing, setEditing] = useState<(ReturnType<typeof taskDefaults> & Pick<NewTask, 'related'>) | undefined>();
+	const [editing, setEditing] = useState<(ReturnType<typeof taskDefaults> & Pick<NewTask, 'related' | 'status'>) | undefined>();
     const composerInput = useRef<HTMLInputElement>(null);
-    function startTask(date?: string | null): void {
+    const globalAddButton = useRef<HTMLButtonElement>(null);
+    const searchInput = useRef<HTMLInputElement>(null);
+    const captureOrigin = useRef<{ trigger?: HTMLElement; scope: string; label: string }>(null);
+    const detailOrigin = useRef<{ trigger: HTMLElement; scope: string; path: string; entered?: boolean; returnFocus?: boolean }>(null);
+    const detailBackButton = useRef<HTMLButtonElement>(null);
+    function startTask(date?: string | null, status?: NewTask['status'], trigger?: HTMLElement): void {
+        captureOrigin.current = { trigger, scope, label: title };
         // WKWebView needs focus in the original tap, while user activation is still available.
         const defaults = taskDefaults(contextDay || contextNote ? 'all' : scope, today, date === undefined ? contextDay : date);
         const membership = contextNote ? noteTaskDefaults(scope, snapshot.lists) : { related: [] };
-        flushSync(() => setEditing({ ...defaults, ...membership }));
+        flushSync(() => setEditing({ ...defaults, ...membership, status }));
         composerInput.current?.focus();
+    }
+    function dismissCapture(): void {
+        const origin = captureOrigin.current;
+        captureOrigin.current = null;
+        const doc = composerInput.current?.ownerDocument;
+        const focused = doc?.activeElement;
+        const restore = origin?.scope === scope && (focused === doc?.body || composerInput.current?.closest('form')?.contains(focused ?? null));
+        flushSync(() => setEditing(undefined));
+        if (restore) {
+            const trigger = origin?.trigger;
+            const returnKey = trigger?.dataset.captureReturn;
+            const remounted = returnKey ? root.current?.querySelector<HTMLButtonElement>(`button[data-capture-return="${CSS.escape(returnKey)}"]`) : undefined;
+            const target = [trigger, remounted, globalAddButton.current].find(button =>
+                button?.isConnected && !button.matches(':disabled') && button.getClientRects().length);
+            target?.focus({ preventScroll: true });
+        }
     }
     const editorState = useSyncExternalStore(editor.subscribe, editor.snapshot);
     const { details, selectedDetail } = editorState.session;
@@ -102,7 +135,7 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
     useEffect(() => { if (!splitDetail) setDragWidth(undefined); }, [splitDetail]);
     const previousNavigation = useRef(navigationRevision);
     useLayoutEffect(() => {
-        if (previousNavigation.current !== navigationRevision) { previousNavigation.current = navigationRevision; editor.close(); void editor.flushAll(); setUndoImportant(undefined); setCompletedOccurrence(undefined); setDateUndo(undefined); }
+        if (previousNavigation.current !== navigationRevision) { previousNavigation.current = navigationRevision; editor.close(); void editor.flushAll(); setUndoImportant(undefined); setBulkUndo(undefined); setDateUndo(undefined); }
     }, [navigationRevision, editor]);
     useEffect(() => store.watchRenames((oldPath,newPath) => editor.retarget(path => renamedRoute(path,oldPath,newPath))), [store,editor]);
     useEffect(() => {
@@ -110,7 +143,8 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
         doc?.addEventListener('visibilitychange',flush);doc?.defaultView?.addEventListener('pagehide',flush);
         return () => { doc?.removeEventListener('visibilitychange',flush);doc?.defaultView?.removeEventListener('pagehide',flush); };
     },[editor,root]);
-    async function openTask(task: Task): Promise<void> {
+    async function openTask(task: Task, trigger?: HTMLElement): Promise<void> {
+        detailOrigin.current = trigger ? { trigger, scope, path: task.path } : null;
         if (!detail && !wide) returnScroll.current = root.current?.closest<HTMLElement>('.obsidian-todo-view')?.scrollTop;
         try { await editor.open(task); } catch (reason) { setError(String(reason)); }
     }
@@ -125,43 +159,63 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
           returnScroll.current = undefined;
         }
     }, [compactDetail, root]);
+    useLayoutEffect(() => {
+        const origin = detailOrigin.current;
+        if (!origin) return;
+        if (compactDetail && origin.scope === scope && origin.path === detail?.document.task.path && !origin.entered) {
+            origin.entered = true;
+            const doc = root.current?.ownerDocument;
+            if (doc && (doc.activeElement === doc.body || doc.activeElement === origin.trigger)) detailBackButton.current?.focus({ preventScroll: true });
+        } else if (!detail && origin.returnFocus) {
+            detailOrigin.current = null;
+            if (origin.scope !== scope) return;
+            const trigger = origin.trigger;
+            const target = trigger.isConnected && !trigger.matches(':disabled') && trigger.getClientRects().length ? trigger : heading.current;
+            target?.focus({ preventScroll: true });
+        }
+    }, [compactDetail, detail, root, scope]);
 	const [saving, setSaving] = useState(false);
 	const savingRef = useRef(false);
 	const [error, setError] = useState('');
-	const [loadError, setLoadError] = useState('');
 
 	const [today, setToday] = useState(localDate());
-	useEffect(() => {
-		let active = true; let revision = 0;
-		const reload = () => {
-			const current = ++revision;
-			void store.snapshot().then(data => {
-    if (!active || current !== revision) return;
-    setSnapshot(data); setLoaded(true); setLoadError('');
-    editor.reconcilePaths(data.tasks);
-    // Externally removed notes remain open for comparison; writes still check their source.
-    void editor.refreshSelected().catch(() => {});
-   })
-				.catch((reason: unknown) => { if (active && current === revision) setLoadError(String(reason)); });
-		};
-		const unwatch = store.watch(reload); reload();
-		const unwatchDay = watchLocalDay(root.current?.ownerDocument.defaultView || window, setToday);
-		return () => { active = false; unwatch(); unwatchDay(); };
-	}, [store, root, editor]);
+	useEffect(() => watchLocalDay(root.current?.ownerDocument.defaultView || window, setToday, { emitInitial: true }), [root]);
 	const listsByPath = useMemo(() => new Map(snapshot.lists.map(list => [list.path, list])), [snapshot.lists]);
  const selectedList = listsByPath.get(scope);
+ const managedList: ManagedList | undefined = selectedList ? { kind: 'note', list: selectedList } : managedSmartList;
  const contextNote = scope.startsWith(NOTE_SCOPE) ? scope.slice(NOTE_SCOPE.length) : undefined;
+ const [following, setFollowing] = useState(false);
+ const [activeNote, setActiveNote] = useState<string>();
+ const followPaused = !!editing || !!detail || saving || rescheduling;
+ useEffect(() => {
+  if (!contextNote || !following) {
+   setFollowing(false);
+   setActiveNote(undefined);
+   return;
+  }
+  return watchNote?.(setActiveNote);
+ }, [!!contextNote, following, watchNote]);
+ useEffect(() => {
+  if (!following || !contextNote || !activeNote || followPaused) return;
+  // Consume each event once so explicit navigation cannot snap back to an old note.
+  setActiveNote(undefined);
+  if (activeNote !== scope) followRoute?.(activeNote);
+ }, [following, contextNote, activeNote, followPaused, scope, followRoute]);
  const routeDay = scope.startsWith(DAY_SCOPE) ? scope.slice(DAY_SCOPE.length) : undefined;
  const contextDay = isDate(routeDay) ? routeDay : undefined;
  const contextTitle = contextNote ? listsByPath.get(contextNote)?.title ?? contextNote.slice(contextNote.lastIndexOf('/') + 1).replace(/\.md$/, '') : undefined;
-	const missingList = loaded && !searching && !contextNote && !contextDay && !isSmartView(scope) && !selectedList;
-	const title = searching ? 'Search' : isSmartView(scope) ? VIEW_TITLES[scope] :
+ const resolvedSmart = useMemo(() => resolveEmbeddedSmartScope(scope, snapshot.lists), [scope, snapshot.lists]);
+ const smart = resolvedSmart.filter;
+ const missingFilterList = loaded && resolvedSmart.missing;
+ const missingList = !smart && loaded && !searching && !contextNote && !contextDay && !isSmartView(scope) && !selectedList;
+	const title = smart ? smart.name : searching ? 'Search' : isSmartView(scope) ? VIEW_TITLES[scope] :
   contextDay ? groupDate.format(new Date(contextDay + 'T12:00:00')) :
   contextNote ? 'Tasks for ' + contextTitle : selectedList?.title || 'List unavailable';
 	const listPath = selectedList?.path;
  const preferenceKey = contextDay ? 'scope:daily-note' : selectedList?.id ? 'list:' + selectedList.id : 'scope:' + scope;
  const preference = taskViewPreference(viewPreferences, preferenceKey, scope);
- const { direction, showCompleted, manualOrder, descriptionPreview, calendarPeriod = 'week', overdueRange = 0 } = preference;
+ const defaultPeriod = Platform.isMobile ? 'week' : 'month';
+ const { direction, showCompleted, manualOrder, descriptionPreview, hideMetadata, calendarPeriod = defaultPeriod, overdueRange = 0 } = preference;
  const [revealedOverdueRange, setRevealedOverdueRange] = useState<number>();
  useEffect(() => { setRevealedOverdueRange(undefined); }, [scope, overdueRange]);
  const cutoff = scope === 'today' && overdueRange ? olderOverdueCutoff(today, overdueRange) : undefined;
@@ -177,54 +231,42 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
   return new Map(snapshot.tasks.map(task => [task.path, counts.get(task.id) === 1 ? 'id:' + task.id : 'path:' + task.path]));
  }, [snapshot.tasks]);
  const manualKey = useCallback((task: Task) => taskKeys.get(task.path) ?? 'path:' + task.path, [taskKeys]);
- const search = useMemo(() => searching ? indexSearch(snapshot) : undefined, [searching, snapshot]);
+ const search = useMemo(() => {
+  if (!searching) return undefined;
+  let index: ReturnType<typeof indexSearch> | undefined;
+  return (...args: Parameters<ReturnType<typeof indexSearch>>) => (index ??= indexSearch(snapshot))(...args);
+ }, [searching, snapshot]);
  const layout = searching ? 'list' : preference.layout;
  function updateViewPreference(change: Partial<ViewPreference>): void {
   const next = saveViewPreference?.(preferenceKey, scope, change) ?? { ...preference, ...change };
-  setViewPreferences(current => new Map(current).set(preferenceKey, next));
+  setViewOverrides(current => ({
+   base: initialViewPreferences,
+   values: new Map(current && current.base === initialViewPreferences ? current.values : storedViewPreferences).set(preferenceKey, next),
+  }));
  }
  const selectedCalendarDay = calendarSelection ?? { day: contextDay ?? today, undated: false };
  useEffect(() => { setCalendarSelection(undefined); setRescheduling(false); restoreRescheduleFocus.current = false; }, [scope, layout]);
  const calendarAllowsUndated = scope !== 'today' && scope !== 'upcoming' && scope !== 'recurring' && !contextDay;
- const planning = useMemo(() => {
-  if (layout === 'list') return [];
-  const dated = orderTasks(planningTasks(snapshot.tasks, scope, listPath, today, showCompleted || scope === 'done'),
-   layout === 'calendar' || order === 'manual' ? 'date' : order, layout === 'calendar' ? 'asc' : direction);
-  return order === 'manual' ? orderByKeys(dated, manualOrder ?? [], manualKey) : dated;
- }, [snapshot.tasks, scope, listPath, today, showCompleted, order, direction, layout, manualOrder, manualKey]);
- const groups = useMemo(() => {
-  if (search && query.trim()) {
-   const tasks = search(query, order === 'manual' ? 'date' : order, direction, searchStatus === 'any' ? undefined : searchStatus);
-   return groupTasks(tasks, scope, today);
-  }
-  const tasks = search
-   ? snapshot.tasks.filter(task => task.status === searchStatus)
-   : selectTasks(snapshot.tasks, scope, listPath, today);
-  return groupTasks(tasks, scope, today).map(group => ({ ...group, tasks: order === 'manual'
-   ? orderByKeys(orderTasks(group.tasks, 'date', direction), manualOrder ?? [], manualKey)
-   : orderTasks(group.tasks, order, direction) }));
- }, [snapshot, scope, listPath, today, search, query, searchStatus, order, direction, manualOrder, manualKey]);
- const visibleGroups = hideOlder ? groups.map(group => ({
+ const projection = useMemo(() => ({
+  scope, filterScope: resolvedSmart.scope, listPath, missing: resolvedSmart.missing, today, layout,
+  order, direction, manualOrder, manualKey,
+ }), [scope, resolvedSmart, listPath, today, layout, order, direction, manualOrder, manualKey]);
+ const planning = useMemo(() => projectPlannerTasks(snapshot.tasks, projection, showCompleted),
+  [snapshot.tasks, projection, showCompleted]);
+ const groups = useMemo(() => projectTaskGroups(snapshot, projection, rescheduling, search, query, searchStatus),
+  [snapshot, projection, rescheduling, search, query, searchStatus]);
+ const visibleGroups = useMemo(() => hideOlder ? groups.map(group => ({
   ...group, tasks: group.tasks.filter(task => !olderOverdue.has(task.path)),
- })).filter(group => group.tasks.length) : groups;
- const visiblePlanning = hideOlder ? planning.filter(task => !olderOverdue.has(task.path)) : planning;
+ })).filter(group => group.tasks.length) : groups, [hideOlder, groups, olderOverdue]);
+ const visiblePlanning = useMemo(() => hideOlder ? planning.filter(task => !olderOverdue.has(task.path)) : planning,
+  [hideOlder, planning, olderOverdue]);
  const taskPageKey = JSON.stringify([scope, layout, order, direction, hideOlder, overdueRange,
   searching ? query.trim() : '', searching ? searchStatus : 'any']);
  useEffect(() => setTaskPage(undefined), [taskPageKey]);
- const taskCount = visibleGroups.reduce((count, group) => count + group.tasks.length, 0);
- const paged = layout === 'list' && order !== 'manual' && taskCount > TASKS_PER_PAGE;
- const lastPage = Math.max(0, Math.ceil(taskCount / TASKS_PER_PAGE) - 1);
- const pageIndex = taskPage?.key === taskPageKey ? Math.min(taskPage.index, lastPage) : 0;
- const pageStart = pageIndex * TASKS_PER_PAGE;
- const pageEnd = Math.min(pageStart + TASKS_PER_PAGE, taskCount);
- let groupStart = 0;
- const displayedGroups = visibleGroups.flatMap(group => {
-  const count = group.tasks.length;
-  const start = groupStart;
-  groupStart += count;
-  if (!count || paged && (groupStart <= pageStart || start >= pageEnd)) return [];
-  return [{ ...group, count, tasks: paged ? group.tasks.slice(Math.max(0, pageStart - start), pageEnd - start) : group.tasks }];
- });
+ const requestedPage = taskPage?.key === taskPageKey ? taskPage.index : 0;
+ const { taskCount, paged, lastPage, pageIndex, pageStart, pageEnd, displayedGroups } =
+  useMemo(() => pageTaskGroups(visibleGroups, requestedPage, layout === 'list' && order !== 'manual', TASKS_PER_PAGE),
+   [visibleGroups, requestedPage, layout, order]);
  function changeTaskPage(index: number): void {
   flushSync(() => setTaskPage({ key: taskPageKey, index }));
   taskPages.current?.focus({ preventScroll: true });
@@ -244,21 +286,22 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
 		if (savingRef.current) return false;
 		savingRef.current = true; setSaving(true); setError('');
 		try {
-			const result = await performChange(action, () => store.snapshot());
+			const result = await performChange(action, () => refresh(true));
 			if (!result.applied) { setError(result.error instanceof Error ? result.error.message : String(result.error)); return false; }
-			if ('snapshot' in result) flushSync(() => { setSnapshot(result.snapshot); setLoaded(true); setLoadError(''); });
-			else setError('The change was saved, but the task list could not be refreshed. Reopen the view to refresh it.');
+			if ('refreshError' in result) setError('The change was saved, but the task list could not be refreshed. Reopen the view to refresh it.');
 			return true;
 		} finally { savingRef.current = false; setSaving(false); }
 	}
-	async function saveTask(input: NewTask): Promise<void> {
-		if (await run(() => store.createTask(input))) setEditing(undefined);
-	}
+	async function saveTask(input: NewTask, keepOpen: boolean): Promise<boolean> {
+        const saved = await run(() => store.createTask(input));
+        if (saved && !keepOpen) dismissCapture();
+        return saved;
+    }
 
     useLayoutEffect(() => {
         if (!rescheduling && restoreRescheduleFocus.current) {
             restoreRescheduleFocus.current = false;
-            const trigger = [rescheduleButton.current, viewOptionsButton.current].find(button => button?.getClientRects().length);
+            const trigger = [rescheduleButton.current, viewOptionsButton.current, displayOptionsButton.current].find(button => button?.getClientRects().length);
             (trigger ?? heading.current)?.focus({ preventScroll: true });
         }
     }, [rescheduling]);
@@ -267,6 +310,23 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
         setRescheduling(false);
     }
     const dismissDateUndo = useCallback(() => setDateUndo(undefined), []);
+    async function bulk(tasks: Task[], change: BulkChange) {
+        if (!root.current || previousNavigation.current !== navigationRevision) return;
+        let result: Awaited<ReturnType<typeof bulkTasks>> | undefined;
+        const applied = await run(async () => {
+            result = await bulkTasks(store, {
+                prepareTask: task => editor.prepare(task),
+                acceptTask: document => editor.accept(document),
+            }, tasks, change);
+        });
+        if (!applied || previousNavigation.current !== navigationRevision || !result) return;
+        if (result.receipt) {
+            setUndoImportant(undefined);
+            setDateUndo(undefined);
+            setBulkUndo(result.receipt);
+        } else if (!result.changed && !result.failures.length) new Notice('No changes needed.');
+        return result;
+    }
     async function moveTasks(tasks: Task[], due?: string): Promise<DateMoveResult | undefined> {
         let result: DateMoveResult | undefined;
         const applied = await run(async () => { result = await applyDateMoves(store, editor, tasks.map(task => ({ task, due }))); });
@@ -278,7 +338,7 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
             const date = due ? moveDate.format(new Date(due + 'T12:00:00')) : '';
             const moved = date ? count + (count === 1 ? ' task moved to ' : ' tasks moved to ') + date : 'Due date removed';
             const unchanged = outcome.unchanged ? ' · ' + outcome.unchanged + ' already scheduled' : '';
-            setCompletedOccurrence(undefined);
+            setBulkUndo(undefined);
             setUndoImportant(undefined);
             setDateUndo({ moves: outcome.moved, message: moved + unchanged });
         } else if (outcome.unchanged) {
@@ -309,24 +369,28 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
     }
 
     async function changeStatus(task: Task, status: TaskStatus): Promise<void> {
+        if (status === 'done' && task.status !== 'done') {
+            await run(async () => {
+                await completeNoteTask(store, task, () => [{
+                    prepareTask: current => editor.prepare(current),
+                    acceptTask: document => editor.accept(document),
+                }]);
+            });
+            return;
+        }
         if (!await editor.prepare(task)) return;
         await run(async () => {
-            const document = await store.setTaskStatus(task, status);
-            editor.accept(document);
-            if (task.repeatRule && status === 'done' && store.undoOccurrence && previousNavigation.current === navigationRevision) {
-                setDateUndo(undefined);
-                setCompletedOccurrence(document);
-            }
+            editor.accept(await store.setTaskStatus(task, status));
         });
     }
-    async function undoOccurrence(document: TaskDocument): Promise<void> {
-        const undo = store.undoOccurrence?.bind(store);
-        if (!undo || !await editor.prepare(document.task)) return;
-        const applied = await run(async () => editor.accept(await undo(document)));
-        if (applied) setCompletedOccurrence(undefined);
+    async function undoBulkChange(receipt: BulkTaskReceipt): Promise<void> {
+        if (await run(receipt.undo)) setBulkUndo(undefined);
     }
-    const dismissOccurrence = useCallback(() => setCompletedOccurrence(undefined), []);
+    const dismissBulkUndo = useCallback(() => setBulkUndo(undefined), []);
     const taskHandlers = (task: Task): TaskActionHandlers => ({
+        openCopy: copy => {
+            if (root.current && previousNavigation.current === navigationRevision) void openTask(copy);
+        },
         complete: () => changeStatus(task, task.status === 'done' ? 'open' : 'done'),
         status: value => changeStatus(task, value),
         reschedule: task.status === 'done' ? undefined : due => moveOne(task, due),
@@ -351,20 +415,38 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
         if(key && useDraft){ editor.change(key,{important:value},true); applied = await editor.flush(key); }
         else applied = await run(async () => { const document = await store.readDocument(task);previous=!!document.task.important;if(undo&&previous===value)throw Error('Important changed elsewhere.');editor.accept(await store.saveDocument(document,{...document.task,body:document.body,important:value})); });
         if (applied && previousNavigation.current === navigationRevision) {
-            setUndoImportant(undo || previous === value || scope !== 'important' || value ? undefined : { task, value: previous });
+            const removed = !undo && previous !== value && scope === 'important' && !value;
+            if (removed) {
+                setBulkUndo(undefined);
+                setDateUndo(undefined);
+            }
+            setUndoImportant(removed ? { task, value: previous } : undefined);
         }
     }
     const dismissUndo = useCallback(() => setUndoImportant(undefined), []);
     const drafts = Object.entries(details).filter(([key]) => !!editorState.errors[key] || !!editorState.recoveryError);
-    const closeDetail = () => { editor.close(); };
-    function addDescriptionPreviewOption(menu: Menu): void {
+    const closeDetail = (fromBack = false) => {
+        const origin = detailOrigin.current;
+        if (fromBack && origin?.scope === scope && detail && origin.path === detail.document.task.path) origin.returnFocus = true;
+        editor.close();
+    };
+    function addListOptions(menu: Menu): void {
+        if (canSelectPage) menu.addItem(item => item.setTitle('Select tasks')
+            .setDisabled(saving).onClick(startRescheduling));
+        menu.addItem(item => item.setTitle('Show metadata').setChecked(!hideMetadata)
+            .onClick(() => updateViewPreference({ hideMetadata: !hideMetadata })));
         menu.addItem(item => item.setTitle('Show description preview').setChecked(!!descriptionPreview)
             .onClick(() => updateViewPreference({ descriptionPreview: !descriptionPreview })));
     }
     function displayOptions(event: MouseEvent): void {
         const menu = new Menu();
         if (!Platform.isMobile) menu.setUseNativeMenu(false);
-        menu.addItem(item => item.setTitle('View layout').setIsLabel(true));
+        if (contextNote && watchNote) {
+            menu.addItem(item => item.setTitle('Follow active note')
+                .setChecked(following).onClick(() => setFollowing(value => !value)));
+            if (Platform.isMobile) menu.addSeparator();
+        }
+        addMenuHeading(menu, event, 'View layout');
         for (const option of PLANNER_LAYOUTS) {
             menu.addItem(item => item.setTitle(option[0]!.toUpperCase() + option.slice(1)).setChecked(layout === option)
                 .onClick(() => updateViewPreference({ layout: option })));
@@ -375,7 +457,7 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
         }
         if (layout === 'list') {
             menu.addSeparator();
-            addDescriptionPreviewOption(menu);
+            addListOptions(menu);
         }
         if (scope === 'today') {
             menu.addSeparator();
@@ -387,16 +469,16 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
         }
         const defaults = defaultViewPreference(scope);
         if (layout !== defaults.layout || preference.order !== defaults.order || direction !== defaults.direction ||
-            showCompleted !== defaults.showCompleted || descriptionPreview || calendarPeriod === 'month' || overdueRange) {
+            showCompleted !== defaults.showCompleted || descriptionPreview || hideMetadata || calendarPeriod !== defaultPeriod || overdueRange) {
             menu.addSeparator();
-            menu.addItem(item => item.setTitle('Reset view options').onClick(() => updateViewPreference({ ...defaults, descriptionPreview: false, calendarPeriod: 'week', overdueRange: 0 })));
+            menu.addItem(item => item.setTitle('Reset view options').onClick(() => updateViewPreference({ ...defaults, hideMetadata: false, descriptionPreview: false, calendarPeriod: defaultPeriod, overdueRange: 0 })));
         }
         showMenu(menu, event);
     }
     function sortOptions(event: MouseEvent): void {
         const menu = new Menu();
         if (!Platform.isMobile) menu.setUseNativeMenu(false);
-        menu.addItem(item => item.setTitle('Sort by').setIsLabel(true));
+        addMenuHeading(menu, event, 'Sort by');
         for (const option of TASK_ORDERS) {
             if (option === 'completed' && scope !== 'done') continue;
             menu.addItem(item => item.setTitle(sortLabels[option]).setChecked(order === option)
@@ -413,16 +495,23 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
         }
         showMenu(menu, event);
     }
-    const renderTask = (task: Task) => <TaskRow key={JSON.stringify([task.id, task.path])} task={task} boardCard={layout === 'board'} previewMarkdown={layout === 'list' && !searching && descriptionPreview ? renderMarkdown : undefined} body={snapshot.searchBodies?.get(task.path)} listsByPath={listsByPath} today={today} disabled={saving} selected={!!detail && detail.document.task.id === task.id && detail.document.task.path === task.path}
-                        importantValue={currentImportant(task)} important={() => { void changeImportant(task, !currentImportant(task)); }} actions={event => taskMenu(event, task)} openTask={() => { void openTask(task); }} complete={completed => { void changeStatus(task, completed ? 'done' : 'open'); }} />;
+    // Group headings already identify these dates. Overdue rows still need the exact date.
+    const renderTask = (task: Task) => <TaskRow planInHeading={scope === 'my-day'}
+        hideMetadata={layout === 'list' && !searching && hideMetadata}
+        currentList={listPath}
+        dateInHeading={layout === 'calendar' || (layout === 'list' &&
+            (scope === 'upcoming' || (scope === 'today' && task.due === today)))}
+        key={JSON.stringify([task.id, task.path])} task={task} boardCard={layout === 'board'} previewMarkdown={layout === 'list' && !searching && descriptionPreview ? renderMarkdown : undefined} body={snapshot.searchBodies?.get(task.path)} listsByPath={listsByPath} today={today} disabled={saving} selected={!!detail && detail.document.task.id === task.id && detail.document.task.path === task.path}
+                        importantValue={currentImportant(task)} important={() => { void changeImportant(task, !currentImportant(task)); }} actions={event => taskMenu(event, task)} openTask={trigger => { void openTask(task, trigger); }} complete={completed => { void changeStatus(task, completed ? 'done' : 'open'); }} />;
     const mobile = Platform.isMobile;
     const canChangeLayout = !rescheduling && !missingList && !searching;
     const canSort = !rescheduling && !missingList && layout !== 'calendar';
+    const canSelectPage = !editing && !rescheduling && !searching && layout === 'list' && scope !== 'done' &&
+        scope !== 'today' && !selectedList?.archived && taskCount > 0;
     const canReschedule = !editing && !rescheduling && scope === 'today' && groups.some(group => group.tasks.length);
-    const noDateLabel = layout === 'calendar' && canChangeLayout && calendarAllowsUndated
-        ? 'No date (' + visiblePlanning.filter(task => !task.due).length + ')'
-        : undefined;
-    const canOpenOptions = canChangeLayout || canSort || canReschedule || !!selectedList || !!drafts.length;
+    const undatedCount = layout === 'calendar' && canChangeLayout && calendarAllowsUndated ? visiblePlanning.filter(task => !task.due).length : 0;
+    const noDateLabel = undatedCount ? 'No date (' + undatedCount + ')' : selectedCalendarDay.undated ? 'No date' : undefined;
+    const canOpenOptions = canChangeLayout || canSort || canReschedule || !!managedList || !!drafts.length;
     const toggleUndated = () => setCalendarSelection({ ...selectedCalendarDay, undated: !selectedCalendarDay.undated });
     const layoutLabel = layout[0]!.toUpperCase() + layout.slice(1);
     const addLabel = scope === 'recurring' ? 'New recurring task' : 'Add task';
@@ -452,20 +541,19 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
         };
         if (canChangeLayout) menu.addItem(item => item.setTitle('View · ' + layoutLabel).setIcon('sliders-horizontal').onClick(() => next(displayOptions)));
         if (canSort) menu.addItem(item => item.setTitle('Sort · ' + sortLabels[order]).setIcon('arrow-down-up').onClick(() => next(sortOptions)));
-        if ((canChangeLayout || canSort) && (noDateLabel || canReschedule || selectedList || drafts.length)) menu.addSeparator();
-        if (noDateLabel) menu.addItem(item => item.setTitle(noDateLabel).setIcon('calendar-off')
-            .setChecked(selectedCalendarDay.undated).onClick(toggleUndated));
+        if ((canChangeLayout || canSort) && (canReschedule || managedList || drafts.length)) menu.addSeparator();
         if (canReschedule) menu.addItem(item => item.setTitle('Reschedule tasks').setIcon('calendar').setDisabled(saving).onClick(startRescheduling));
-        if (selectedList) menu.addItem(item => item.setTitle('List actions…').setIcon('list').setDisabled(saving)
-            .onClick(() => next(activation => showListMenu(activation, selectedList))));
+        if (managedList) menu.addItem(item => item.setTitle('List actions…').setIcon('list').setDisabled(saving)
+            .onClick(() => next(activation => showListMenu(activation, managedList))));
         if (drafts.length) menu.addItem(item => item.setTitle('Recover local edits (' + drafts.length + ')').setIcon('file-pen').setDisabled(saving)
             .onClick(() => next(openDrafts)));
         showMenu(menu, event);
     }
 
-    const addButton = !editing && !rescheduling && !missingList && scope !== 'done' && !searching && !selectedList?.archived
-        ? <NamedButton type="button" className="mod-cta todo-add-task" label={addLabel}
-            disabled={saving} onClick={() => startTask(layout === 'calendar' ? (selectedCalendarDay.undated ? null : selectedCalendarDay.day) : undefined)}>
+    const canAdd = !smart && !rescheduling && !missingList && scope !== 'done' && !searching && !selectedList?.archived;
+    const addButton = canAdd && !editing
+        ? <NamedButton ref={globalAddButton} type="button" className="mod-cta todo-add-task" label={addLabel}
+            disabled={saving} onClick={event => startTask(layout === 'calendar' ? (selectedCalendarDay.undated ? null : selectedCalendarDay.day) : undefined, undefined, event.currentTarget)}>
             <Icon name="plus" size={20}/>
           </NamedButton>
         : undefined;
@@ -485,9 +573,11 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
          ...(down ? [{ title: 'Move down', icon: 'arrow-down', action: () => reposition(down, true) }] : []),
         ] });
     };
-    const showEmptyList = loaded && !missingList && !editing && !groups.some(group => group.tasks.length);
-    const emptySearch = searching && layout === 'list' && !rescheduling && showEmptyList;
-    return <div ref={root} className="todo-shell" data-density={density} data-layout={wide ? 'wide' : 'compact'} data-detail-open={!!detail} data-empty-search={emptySearch || undefined}>
+    const offerFirstTask = scope === 'all' && !snapshot.tasks.length && !snapshot.issues.length &&
+        !snapshot.recoveries?.length && !snapshot.syncConflicts?.length && !loadError && !error &&
+        !drafts.length && !editorState.recoveryError;
+    const empty = loaded && !missingList && !missingFilterList && !editing && !groups.some(group => group.tasks.length);
+    return <div ref={root} data-empty-search={searching && empty && !rescheduling || undefined} className="todo-shell" data-density={density} data-layout={wide ? 'wide' : 'compact'} data-detail-open={!!detail}>
         {loadError && <div className="todo-error" role="alert">{loadError}</div>}
         {error && <div className="todo-error" role="alert">{error}</div>}
         {!!snapshot.recoveries?.length && <div className="todo-error" role="alert">A List operation is in progress or needs recovery. Original notes are preserved in the recovery copies. Compare them before retrying.{snapshot.recoveries.map(note => <button type="button" className="todo-quiet-button todo-recovery-link" key={note.path} onClick={() => openNote(note.path)}>Open recovery copy: {note.path}</button>)}</div>}
@@ -501,12 +591,12 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
          <summary><span role="status">Invalid properties in {snapshot.issues.length} {snapshot.issues.length === 1 ? 'note' : 'notes'}</span></summary>
          <ul className="todo-issue-paths">{snapshot.issues.map(path => <li key={path}>{path}</li>)}</ul>
         </details>}
-        {dateUndo && !completedOccurrence && !undoImportant && root.current && <UndoToast host={root.current} message={dateUndo.message} aboveReschedule={mobile && rescheduling}
+        {dateUndo && !bulkUndo && !undoImportant && root.current && <UndoToast host={root.current} action={dateUndo} message={dateUndo.message} aboveReschedule={mobile && rescheduling}
             disabled={saving} dismiss={dismissDateUndo} undo={() => { void undoDateMoves(dateUndo.moves); }} />}
-        {completedOccurrence && root.current && <UndoToast host={root.current} message="Occurrence completed" disabled={saving}
-            dismiss={dismissOccurrence} undo={() => { void undoOccurrence(completedOccurrence); }} />}
-        {!completedOccurrence && undoImportant && root.current && <UndoToast host={root.current} disabled={saving} dismiss={dismissUndo} undo={() => { void changeImportant(undoImportant.task, undoImportant.value, true); }}/>}
-        {editorState.recoveryError && <div className="todo-error" role="alert">{editorState.recoveryError}</div>}
+        {bulkUndo && root.current && <UndoToast host={root.current} action={bulkUndo} aboveReschedule={mobile && rescheduling} message={bulkUndo.message} disabled={saving}
+            dismiss={dismissBulkUndo} undo={() => { void undoBulkChange(bulkUndo); }} />}
+        {!bulkUndo && undoImportant && root.current && <UndoToast host={root.current} action={undoImportant} disabled={saving} dismiss={dismissUndo} undo={() => { void changeImportant(undoImportant.task, undoImportant.value, true); }}/>}
+        {editorState.recoveryError && <DraftStorageWarning text={recoveryDraftText(editorState.session)} />}
         <main className="todo-workspace">
             <section className="todo-list-pane" data-search={searching} hidden={compactDetail} onClick={event => {
                 const target = event.target;
@@ -514,13 +604,13 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
             }}>
                 <header className="todo-header">
                     <NamedButton type="button" className="todo-icon-button todo-menu" label="Toggle task navigation" onClick={showNavigation}><Icon name="menu"/></NamedButton>
-                    <h1 ref={heading} tabIndex={-1} id={headingId} data-todo-touch-menu={selectedList ? true : undefined} onContextMenu={event => { if (selectedList) showListMenu(event.nativeEvent, selectedList); }}>{selectedList ? <button className="todo-heading-link" onClick={() => openNote(selectedList.path)}>{title} <span aria-hidden="true">↗</span></button> : contextNote ? <button className="todo-heading-link" onClick={() => openNote(contextNote)}>{title} <span aria-hidden="true">↗</span></button> : title}</h1>
+                    <h1 ref={heading} tabIndex={-1} id={headingId} data-todo-touch-menu={managedList ? true : undefined} onContextMenu={event => { if (managedList) showListMenu(event.nativeEvent, managedList); }}>{selectedList ? <button className="todo-heading-link" onClick={() => openNote(selectedList.path)}><span className="todo-heading-name">{title}</span><span className="todo-heading-arrow" aria-hidden="true">↗</span></button> : contextNote ? <button className="todo-heading-link" onClick={() => openNote(contextNote)}><span className="todo-heading-name">{title}</span><span className="todo-heading-arrow" aria-hidden="true">↗</span></button> : title}</h1>
                     {canOpenOptions && <NamedButton ref={viewOptionsButton} type="button" className="todo-icon-button todo-compact-options"
                      label="Task view options" aria-haspopup="menu" onClick={event => compactOptions(event.nativeEvent)}><Icon name="more"/></NamedButton>}
                     <div className="todo-wide-options">
                     {!!drafts.length && <NamedButton type="button" className="todo-icon-button todo-draft-access" label={'Recover local edits (' + drafts.length + ')'} disabled={saving} onClick={event => openDrafts(event.nativeEvent)}><Icon name="draft"/><span>{drafts.length}</span></NamedButton>}
-                    {selectedList && <NamedButton type="button" className="todo-icon-button" label="List actions" disabled={saving} onClick={event => showListMenu(event.nativeEvent, selectedList)}><Icon name="more"/></NamedButton>}
-                    {canChangeLayout && <NamedButton type="button" className="todo-display-button todo-quiet-button" label="Display options" aria-haspopup="menu" onClick={event => displayOptions(event.nativeEvent)}>
+                    {managedList && <NamedButton type="button" className="todo-icon-button" label="List actions" aria-haspopup="menu" disabled={saving} onClick={event => showListMenu(event.nativeEvent, managedList)}><Icon name="more"/></NamedButton>}
+                    {canChangeLayout && <NamedButton ref={displayOptionsButton} type="button" className="todo-display-button todo-quiet-button" label="Display options" aria-haspopup="menu" onClick={event => displayOptions(event.nativeEvent)}>
                      <Icon name="display" size={16}/><span className="todo-toolbar-label">{layoutLabel}</span>
                     </NamedButton>}
                     {canSort && <NamedButton type="button" className="todo-sort-button todo-quiet-button"
@@ -533,19 +623,24 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
                     </div>
                     {addButton}
                 </header>
+                {contextNote && following && <div className="todo-overdue-range">
+                 <span className="todo-muted">{followPaused ? 'Following paused while editing' : 'Following active note'}</span>
+                 <button className="todo-quiet-button" type="button" onClick={() => setFollowing(false)}>Stop following</button>
+                </div>}
                 {selectedList?.archived && <div className="todo-archived-state"><span>This list is archived.</span><button type="button" className="todo-quiet-button" disabled={saving} onClick={() => { void run(async () => { const document = await store.readList(selectedList); await store.saveList(document, { title: document.list.title, body: document.body, archived: false }); }); }}>Restore list</button></div>}
+                {missingFilterList && <p className="todo-error" role="status">This smart list references a list that could not be found. Edit the filter to choose an existing list.</p>}
                 {missingList && <p className="todo-error" role="status">This list was moved, renamed, or removed. Choose a list in task navigation.</p>}
-                {editing && <TaskForm suggestDates={suggestDates} titleInput={composerInput} store={store} pickSelection={pickSelection} pickRepeat={pickRepeat} dateActions={dateActions} snapshot={snapshot} initial={editing} saving={saving} save={saveTask} cancel={() => setEditing(undefined)} />}
+                {editing && <TaskForm originLabel={captureOrigin.current?.scope !== scope ? captureOrigin.current?.label : undefined} suggestDates={suggestDates} keepAdding={keepAdding} bindAddShortcut={bindAddShortcut} titleInput={composerInput} store={store} pickSelection={pickSelection} pickRepeat={pickRepeat} dateActions={dateActions} snapshot={snapshot} initial={editing} saving={saving} save={saveTask} cancel={dismissCapture} />}
                 {searching && <div className="todo-view-controls">
                   <label className="todo-visually-hidden" htmlFor={searchId}>Search tasks</label>
-                  <input id={searchId} type="search" placeholder="Search tasks..." value={query} onChange={event => setQuery(event.target.value)} />
+                  <input ref={searchInput} id={searchId} type="search" placeholder="Search tasks..." value={query} onChange={event => setQuery(event.target.value)} />
                   <div className="todo-search-status"><span aria-hidden="true">Status</span>
                    <OptionMenu name="Status" value={searchStatus} change={setSearchStatus}
                     options={[{ value: 'any' as const, label: 'Any status' }, ...TASK_STATUSES.map(value => ({ value, label: STATUS_LABELS[value] }))]} />
                   </div>
                 </div>}
                 {!loaded && !loadError && <p className="todo-muted" role="status">Loading tasks...</p>}
-                {rescheduling && <RescheduleTasks includesHiddenOverdue={hideOlder} groups={groups} today={today} saving={saving}
+                {rescheduling && <RescheduleTasks bulk={bulk} fromProjectNote={contextNote ? scope : undefined} pickSelection={pickSelection} paged={paged && scope !== 'today'} includesHiddenOverdue={hideOlder ? olderOverdue : undefined} groups={scope === 'today' ? groups : displayedGroups} today={today} saving={saving}
                  lists={listsByPath} bodies={snapshot.searchBodies} dateActions={dateActions} apply={moveTasks} exit={exitRescheduling} />}
                 {!rescheduling && !!olderOverdue.size && <div className="todo-overdue-range">
                  <span className="todo-muted">{olderOverdue.size} older overdue {olderOverdue.size === 1 ? 'task' : 'tasks'}{showOlder ? '' : ' hidden'}</span>
@@ -553,23 +648,32 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
                    onClick={() => setRevealedOverdueRange(showOlder ? undefined : overdueRange)}>{showOlder ? 'Hide older' : 'Show older'}</button>
                 </div>}
                 {layout === 'board' && !rescheduling && <PlannerBoard tasks={visiblePlanning} completed={showCompleted || scope === 'done'} render={renderTask}
-                 move={changeStatus} disabled={saving}
+                 emptyMessage={smart ? 'No tasks match this smart list' : taskEmptyMessages.get(scope) ?? 'No tasks yet'}
+                 add={canAdd ? (status, trigger) => startTask(undefined, status, trigger) : undefined}
+                 editing={!!editing} move={changeStatus} disabled={saving}
                  reorder={order === 'manual' ? (tasks, from, to, after) => flushSync(() => updateViewPreference({
                   manualOrder: moveWithinOrder(manualOrder ?? [], tasks.map(manualKey), manualKey(from), manualKey(to), after),
                  })) : undefined} />}
                 {layout === 'calendar' && !rescheduling && <PlannerCalendar weekStart={weekStart} key={scope} tasks={visiblePlanning} today={today}
                  undatedLabel={noDateLabel} toggleUndated={toggleUndated}
                  selection={selectedCalendarDay} select={setCalendarSelection} period={calendarPeriod}
-                 togglePeriod={() => updateViewPreference({ calendarPeriod: calendarPeriod === 'week' ? 'month' : 'week' })}
+                 choosePeriod={value => { if (value !== calendarPeriod) updateViewPreference({ calendarPeriod: value }); }}
                  showCompleted={showCompleted || scope === 'done'} render={renderTask} open={task => { void openTask(task); }}
                  disabled={saving} reschedule={moveCalendarTask} actions={taskMenu} />}
-                {layout === 'list' && !rescheduling && <div className={searching ? "todo-task-list todo-search-results" : "todo-task-list"} aria-labelledby={headingId}>
+                {layout === 'list' && !rescheduling && <div onKeyDown={navigateTaskRows}
+                    className={searching ? "todo-task-list todo-search-results" : "todo-task-list"} aria-labelledby={headingId}>
 
-                    {showEmptyList && <div className="todo-empty"><span>{searching ? ((query.trim() || searchStatus !== 'any') ? 'No matching tasks' : 'Search task names, lists and descriptions') : scope === 'done' ? 'Nothing completed yet' : scope === 'today' ? 'Nothing planned for today' : scope === 'upcoming' ? 'Nothing planned after today' : scope === 'important' ? 'No important tasks' : scope === 'inbox' ? 'Inbox is clear' : 'No tasks yet'}</span></div>}
+                    {empty &&
+                        <TaskEmptyState scope={scope} searching={searching} filtered={!!query.trim() || searchStatus !== 'any'}
+                            firstTask={offerFirstTask}
+                            disabled={saving} smart={!!smart} resetStatus={searching && searchStatus !== 'any' ? () => {
+                                setSearchStatus('any');
+                                searchInput.current?.focus({ preventScroll: true });
+                            } : undefined} create={trigger => startTask(undefined, undefined, trigger)} />}
                     {paged && renderTaskPages(true)}
                     {displayedGroups.map(group => <section className="todo-task-group" key={group.key} aria-labelledby={group.key === 'tasks' ? undefined : headingId + '-' + group.key}>
                         {group.key !== 'tasks' && <header className="todo-group-heading"><h2 id={headingId + '-' + group.key}><span className="todo-group-label">{group.date ? groupDate.format(new Date(group.date + 'T12:00:00')) : group.key}</span><span className="todo-muted">{group.count}</span></h2>
-                            {group.date && !editing && !rescheduling && <NamedButton type="button" className="todo-icon-button" label={'Add task on ' + group.date} disabled={saving} onClick={() => startTask(group.date)}><Icon name="plus"/></NamedButton>}
+                            {group.date && canAdd && !editing && !rescheduling && <NamedButton type="button" className="todo-icon-button" label={'Add task on ' + group.date} data-capture-return={group.date} disabled={saving} onClick={event => startTask(group.date, undefined, event.currentTarget)}><Icon name="plus"/></NamedButton>}
                         </header>}
                     {order === 'manual' && group.tasks.length > 1
                      ? <ManualTaskGroup key={preferenceKey + ':' + group.key} disabled={saving}
@@ -597,7 +701,7 @@ export function TodoApp({ weekStart, store, openNote, scope, showNavigation, ren
                     const task = editor.snapshot().session.details[selectedDetail]?.document.task ?? detail.document.task;
                     if (saved) await store.renameNoteToTitle?.(task, title);
                   }).catch((reason: unknown) => setError('Task title saved. The filename could not be updated. ' + String(reason)));
-                }} back={closeDetail}/></aside>}
+                }} back={() => closeDetail(true)} backRef={detailBackButton}/></aside>}
 
         </main>
     </div>;

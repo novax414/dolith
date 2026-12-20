@@ -68,7 +68,7 @@ export function DatePicker({ value, choose, pending, initialKeyboardFocus = fals
  const activeDate = calendarDate(active);
  useLayoutEffect(() => {
   const element = calendar.current;
-  const context = element?.ownerDocument.createElement('canvas').getContext('2d');
+  const context = element?.ownerDocument.adoptNode(createEl('canvas')).getContext('2d');
   if (!element || !context) return;
   context.textAlign = 'left';
   context.textBaseline = 'alphabetic';

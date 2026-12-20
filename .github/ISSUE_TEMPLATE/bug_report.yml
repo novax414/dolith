@@ -5,7 +5,7 @@ body:
     id: versions
     attributes:
       label: Dolith version, Obsidian version, and platform
-      placeholder: Dolith 1.0.0, Obsidian 1.15.1, Windows 11
+      placeholder: Dolith 1.1.0, Obsidian 1.15.1, Windows 11
     validations:
       required: true
   - type: textarea

@@ -15,6 +15,7 @@ export class PluginModal extends Modal {
   this.stopViewport?.();
   const overlay = this.containerEl; const win = overlay.ownerDocument.defaultView!;
   overlay.addClass('todo-modal-viewport'); this.modalEl.addClass('todo-plugin-modal');
+  this.contentEl.addClass('obsidian-todo-ui');
   super.open();
   const dialogName = this.modalEl.getAttribute('aria-label'); if (dialogName) nameControl(this.modalEl, dialogName);
   for (const close of Array.from(this.modalEl.querySelectorAll<HTMLElement>('.modal-close-button, .modal-header-button.mod-close'))) {

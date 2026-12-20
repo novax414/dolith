@@ -16,9 +16,12 @@ export function weekDays(selected: Date, start: WeekStart): Date[] {
 }
 
 /** Build a calendar grid from local civil dates, preserving the time of day across DST. */
-export function monthDays(first: Date, start: WeekStart): Date[] {
+export function monthDays(first: Date, start: WeekStart, fitMonth = false): Date[] {
  const offset = weekdayColumn(first, start);
- return Array.from({ length: 42 }, (_, index) => {
+ const end = new Date(first);
+ end.setMonth(end.getMonth() + 1, 0);
+ const length = fitMonth ? Math.ceil((offset + end.getDate()) / 7) * 7 : 42;
+ return Array.from({ length }, (_, index) => {
   const date = new Date(first);
   date.setDate(1 - offset + index);
   return date;

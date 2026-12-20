@@ -11,12 +11,38 @@ import { NavigationView } from '../../src/ui/NavigationView.ts';
 import { it } from 'node:test'; import assert from 'node:assert/strict';
 import { createElement } from 'react'; import { renderToStaticMarkup } from 'react-dom/server';
 import { menus } from './ui-contract-host.mjs';
+import { occurrenceUndoState } from '../../src/domain/task.ts';
 import { NativeActions } from '../../src/ui/NativeActions.ts';
+import { ListActions } from '../../src/ui/ListActions.ts';
 import { registerTouchMenus } from '../../src/ui/touchMenus.ts';
 import { TaskForm } from '../../src/ui/TaskForm.tsx'; import { TaskDetail } from '../../src/ui/TaskDetail.tsx'; import { DatePicker } from '../../src/ui/DatePicker.tsx';
 const task = { path: 'Task.md', id: 'task', title: 'Synthetic', status: 'open', due: '2026-11-09', lists: ['List.md'], related: [], important: false };
 const snapshot = { tasks: [task], lists: [{ path: 'List.md', title: 'Synthetic List' }], notes: [], issues: [] };
 const event = (type, props = {}) => Object.assign(new Event(type, { cancelable: true }), props);
+void it('offers the contextual Undo only for matching recurring history', async () => {
+ const repeated = {...task,due:'2026-11-10',repeatRule:{cadence:'daily',anchor:'2026-11-09',interval:1}};
+ const occurrence = {plannedFor:'2026-11-09',nextDue:repeated.due,completedAt:'2026-11-09T08:00:00Z',undoState:occurrenceUndoState(repeated)};
+ repeated.occurrences = [occurrence];
+ const current = {task:repeated,body:'Later description',source:'Checked revision'};
+ const restored = {...current,task:{...repeated,due:occurrence.plannedFor,occurrences:undefined}};
+ const actions = new NativeActions({}, {readDocument:async()=>current,undoOccurrence:async document=>{
+  assert.equal(document,current);
+  return restored;
+ }});
+ let accept;
+ const accepted = new Promise(resolve=>{accept=resolve;});
+ const handlers = {prepare:async()=>true,run:async operation=>{await operation();return true;},accept,changed:async()=>{}};
+ const show = value => {
+  actions.task(event('contextmenu'),value,handlers);
+  return menus.at(-1).items.find(item=>item.title==='Undo last completion');
+ };
+ assert.equal(show(task),undefined);
+ assert.equal(show({...repeated,todoPlanned:'2026-11-12'}),undefined);
+ const choice = show(repeated);
+ assert.ok(choice);
+ choice.callback(event('click'));
+ assert.equal(await accepted,restored);
+});
 void it('renders tomorrow on task cards across the year boundary', () => {
  const label = day => renderToStaticMarkup(createElement(TaskDueLabel, { day, today: '2026-12-31' }));
  assert.match(label('2026-12-31'), />Today<\/span>/);
@@ -43,8 +69,8 @@ void it('long press presents the real List menu during the hold and consumes its
  root.contains = element => element === row;
  row.closest = selector => selector.startsWith('[data-list-reorder]') ? null : row;
  row.matches = () => false;
- const actions = new NativeActions({}, {});
- row.addEventListener('contextmenu', context => actions.list(context, snapshot.lists[0]));
+ const actions = new ListActions({}, {});
+ row.addEventListener('contextmenu', context => actions.show(context, { kind: 'note', list: snapshot.lists[0] }));
  const stop = registerTouchMenus(root);
  const touch = { identifier: 1, clientX: 30, clientY: 40 };
  const start = () => { const e = event('touchstart', { touches: [touch] }); Object.defineProperty(e, 'target', { value: row }); win.dispatchEvent(e); };
@@ -56,7 +82,7 @@ void it('long press presents the real List menu during the hold and consumes its
  const menu = menus.at(-1);
  assert.equal(menu.opens, 1);
  assert.equal(classes.has('todo-list-menu-open'), true);
- assert.deepEqual(menu.items.map(item => item.title), ['Edit list', 'Open as Markdown', 'Archive list', 'Remove list…']);
+ assert.deepEqual(menu.items.map(item => item.title), ['Edit list', 'Archive list', 'Open as Markdown', 'Remove list…']);
  for (const e of [event('pointerup', { pointerType: 'touch', isPrimary: true }), event('touchend', { changedTouches: [touch] }), event('mousedown', { detail: 1 }), event('click', { detail: 1 })]) {
   win.dispatchEvent(e);
   assert.equal(e.defaultPrevented, true);
@@ -79,7 +105,11 @@ void it('Quick Add and Detail retain named controls without tooltips, and saving
  const quick = renderToStaticMarkup(createElement(TaskForm, { snapshot, initial: { lists: [] }, saving: true, save() {}, cancel() {}, pickSelection() {}, store: {}, dateActions() {} })); names(quick); assert.match(quick, /Cancel new task/); assert.ok(!quick.includes('Discard unsaved changes'));
  const detail = renderToStaticMarkup(createElement(TaskDetail, { draft: { document: { task, body: 'Body' }, edit: { ...task, body: 'Body' } }, snapshot, saving: false, change() {}, flush() {}, back() {}, openNote() {}, pickSelection() {}, renderMarkdown: () => () => {}, actions() {}, dateActions() {} })); names(detail); assert.match(detail, /Remove from list Synthetic List/);
  assert.doesNotMatch(detail, /Created on/);
- const datedDetail = renderToStaticMarkup(createElement(TaskDetail, { draft: { document: { task: { ...task, createdAt: '2026-11-27T12:00:00.000Z' }, body: 'Body' }, edit: { ...task, body: 'Body' } }, snapshot, saving: false, change() {}, flush() {}, back() {}, openNote() {}, pickSelection() {}, renderMarkdown: () => () => {}, actions() {}, dateActions() {} })); assert.match(datedDetail, /Created on <time dateTime="2026-11-27T12:00:00.000Z">27 Nov 2026<\/time>/i);
+ const createdAt = '2026-11-27T12:00:00.000Z';
+ const datedDetail = renderToStaticMarkup(createElement(TaskDetail, { draft: { document: { task: { ...task, createdAt }, body: 'Body' }, edit: { ...task, body: 'Body' } }, snapshot, saving: false, change() {}, flush() {}, back() {}, openNote() {}, pickSelection() {}, renderMarkdown: () => () => {}, actions() {}, dateActions() {} }));
+ // Creation is an instant, displayed in the device's calendar day.
+ const localDay = new Date(createdAt).getDate();
+ assert.ok(datedDetail.includes(`Created on <time dateTime="${createdAt}">${localDay} Nov 2026</time>`));
 });
 void it('calendar offers direct date selection, including leap day and the selected value', () => {
  const html = renderToStaticMarkup(createElement(DatePicker, { value: '2028-02-29', pending: false, choose() {} }));
@@ -163,12 +193,12 @@ void it('calendar renders an active task and completion history on the selected 
  const completed={...task,path:'Completed.md',title:'Completed scheduled task',status:'done',due:today};
  const series={...task,path:'Series.md',title:'Recurring review',due:'2026-11-19',
   occurrences:[{plannedFor:today,completedAt:'2026-11-18T12:00:00Z',nextDue:'2026-11-19'}]};
- const html=renderToStaticMarkup(createElement(PlannerCalendar,{tasks:[completed,series],today,showCompleted:true,selection:{day:today,undated:false},select(){},undatedLabel:'No date (0)',toggleUndated(){},togglePeriod(){},
+ const html=renderToStaticMarkup(createElement(PlannerCalendar,{tasks:[completed,series],today,showCompleted:true,selection:{day:today,undated:false},select(){},undatedLabel:'No date (0)',toggleUndated(){},period:'week',choosePeriod(){},
   render:item=>createElement('strong',{key:item.path},item.title),open() {}}));
  assert.match(html,/aria-current="date" aria-pressed="true"/);
  assert.match(html,/Completed scheduled task/);
- assert.match(html,/>16[–\s]+22 Nov<\/span>/u);
- assert.match(html,/aria-expanded="false"/);
+ assert.match(html,/>16[–\s]+22 Nov<\/h2>/u);
+ assert.match(html,/aria-haspopup="menu"[^>]+>.*Calendar view: Week/);
  assert.equal([...html.matchAll(/data-drop-date="/g)].length, 7);
  assert.doesNotMatch(html,/Add task on this day/);
  assert.match(html,/todo-planner-agenda[^>]*>.*Wednesday, 18 November 2026/);
@@ -203,12 +233,12 @@ void it('renders repeat presets in a normal task composer and calendar task titl
  for (const name of ['Daily','Weekdays','Weekly','Monthly','Yearly','Custom']) assert.ok(presets.includes(name));
  assert.doesNotMatch(presets,/Start date|Schedule from/);
  const today='2026-11-18';
- const calendar=renderToStaticMarkup(createElement(PlannerCalendar,{tasks:[{...task,due:today}],today,showCompleted:true,selection:{day:today,undated:false},select(){},undatedLabel:'No date (0)',toggleUndated(){},togglePeriod(){},render(){},open(){}}));
+ const calendar=renderToStaticMarkup(createElement(PlannerCalendar,{tasks:[{...task,due:today}],today,showCompleted:true,selection:{day:today,undated:false},select(){},undatedLabel:'No date (0)',toggleUndated(){},period:'week',choosePeriod(){},render(){},open(){}}));
  assert.match(calendar,/class="todo-planner-task"[^>]*><span>Synthetic<\/span>/);
 });
 
 void it('allows hiding only optional sidebar routes and ignores invalid persisted entries', () => {
- assert.deepEqual(readHiddenSidebarViews(['search','inbox','today','all','upcoming','important','upcoming','done',null]), ['upcoming','important','done']);
+ assert.deepEqual(readHiddenSidebarViews(['search','inbox','today','all','my-day','upcoming','important','upcoming','done',null]), ['inbox','my-day','today','upcoming','important','done']);
  assert.deepEqual(readHiddenSidebarViews({ done: true }), []);
 });
 
